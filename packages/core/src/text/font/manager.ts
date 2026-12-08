@@ -98,6 +98,8 @@ export class FontManager {
   >()
   /** Layers kept off the canvas while their fonts are prepared, by graph, with how many hold each. */
   private blockedNodes = new WeakMap<SceneGraph, Map<string, number>>()
+  /** Blocked layers a draw left out, the only ones unblocking has to draw again. */
+  private skippedNodes = new WeakMap<SceneGraph, Set<string>>()
   private fontProvider: TypefaceFontProvider | null = null
   private fontProviders = new Set<TypefaceFontProvider>()
   private providerCanvasKits = new WeakMap<TypefaceFontProvider, CanvasKit>()
@@ -222,18 +224,20 @@ export class FontManager {
   unblockNodes(graph: SceneGraph, nodeIds: readonly string[]): void {
     const blocked = this.blockedNodes.get(graph)
     if (!blocked) return
+    const skipped = this.skippedNodes.get(graph)
     const shown: string[] = []
     for (const nodeId of nodeIds) {
       const holds = blocked.get(nodeId) ?? 0
       if (holds > 1) blocked.set(nodeId, holds - 1)
-      else if (blocked.delete(nodeId)) shown.push(nodeId)
+      else if (blocked.delete(nodeId) && skipped?.delete(nodeId)) shown.push(nodeId)
     }
     if (shown.length > 0) for (const listener of this.unblockListeners) listener(graph, shown)
   }
 
   /**
-   * Calls the listener with the layers of `graph` whose last block ended, which the canvas left
-   * out while blocked and draws again now.
+   * Calls the listener with the layers of `graph` whose last block ended and that a draw left out
+   * meanwhile (`skipsNode`), which the canvas draws again now. A layer no draw reached is not
+   * reported: whatever is drawn next draws it.
    */
   onNodesUnblocked(listener: (graph: SceneGraph, nodeIds: readonly string[]) => void): () => void {
     this.unblockListeners.add(listener)
@@ -246,6 +250,18 @@ export class FontManager {
 
   isNodeBlocked(graph: SceneGraph, nodeId: string): boolean {
     return this.blockedNodes.get(graph)?.has(nodeId) ?? false
+  }
+
+  /** Whether a draw leaves `nodeId` out because it is blocked, remembering it for `unblockNodes`. */
+  skipsNode(graph: SceneGraph, nodeId: string): boolean {
+    if (!this.isNodeBlocked(graph, nodeId)) return false
+    let skipped = this.skippedNodes.get(graph)
+    if (!skipped) {
+      skipped = new Set()
+      this.skippedNodes.set(graph, skipped)
+    }
+    skipped.add(nodeId)
+    return true
   }
 
   localAccessState(): LocalFontAccessState {

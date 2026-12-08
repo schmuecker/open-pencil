@@ -25,6 +25,16 @@ beforeAll(async () => {
 })
 
 describe('tile page content changes', () => {
+  test('keeps no changes for an index not built yet, which reflects them when it is', () => {
+    const graph = new SceneGraph()
+    const page = expectDefined(graph.getPages()[0], 'page')
+    const node = graph.createNode('RECTANGLE', page.id, { width: 10, height: 10 })
+    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(64, 64), 'surface'))
+    for (let index = 0; index < 3; index++) renderer.tiledScene.invalidateNode(node.id, graph)
+    expect(renderer.tiledScene.hasPendingWork()).toBe(false)
+    renderer.destroy()
+  })
+
   function encodedSquare(r: number, g: number, b: number): Uint8Array {
     const surface = expectDefined(ck.MakeSurface(8, 8), 'image surface')
     surface.getCanvas().clear(ck.Color4f(r, g, b, 1))

@@ -68,8 +68,10 @@ export class TilePageContent {
    * moves it between interruptible and atomic chunks reshapes them and counts as structural.
    */
   invalidateNode(nodeId: string, graph?: SceneGraph): void {
-    const chunks = this.chunkIndex?.getChunksDependingOnNode(nodeId) ?? []
-    const owningChunks = this.chunkIndex?.getChunksForNode(nodeId) ?? []
+    // An index built later already reflects the change, as for `invalidateStructure`.
+    if (!this.chunkIndex) return
+    const chunks = this.chunkIndex.getChunksDependingOnNode(nodeId)
+    const owningChunks = this.chunkIndex.getChunksForNode(nodeId)
     const node = graph?.getNode(nodeId)
     if (
       graph &&

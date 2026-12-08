@@ -79,14 +79,19 @@ describe('font lifecycle', () => {
     expect(manager.isNodeBlocked(graph, 'second')).toBe(false)
   })
 
-  test('reports the nodes whose last block ended, for the canvas to draw them again', () => {
+  test('reports the skipped nodes whose last block ended, for the canvas to draw them again', () => {
     const manager = new FontManager()
     const graph = new SceneGraph()
     const other = new SceneGraph()
     const reports: Array<[SceneGraph, readonly string[]]> = []
     const stop = manager.onNodesUnblocked((from, nodeIds) => reports.push([from, nodeIds]))
-    manager.blockNodesUntilFontsResolve(graph, ['first', 'second'])
+    manager.blockNodesUntilFontsResolve(graph, ['first', 'second', 'never-drawn'])
     manager.blockNodesUntilFontsResolve(graph, ['second'])
+    expect(manager.skipsNode(graph, 'first')).toBe(true)
+    expect(manager.skipsNode(graph, 'second')).toBe(true)
+    expect(manager.skipsNode(graph, 'never-blocked')).toBe(false)
+    manager.unblockNodes(graph, ['never-drawn'])
+    expect(reports).toEqual([])
     manager.unblockNodes(other, ['first'])
     manager.unblockNodes(graph, ['first', 'second', 'never-blocked'])
     // Another preparation still holds the second.
@@ -99,6 +104,7 @@ describe('font lifecycle', () => {
     ])
     stop()
     manager.blockNodesUntilFontsResolve(graph, ['first'])
+    manager.skipsNode(graph, 'first')
     manager.unblockNodes(graph, ['first'])
     expect(reports).toHaveLength(2)
   })

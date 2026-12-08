@@ -27,12 +27,20 @@ test('text held back while its fonts were prepared is drawn again once the last 
   const { editor, redrawNode, text } = setup()
   fontManager.blockNodesUntilFontsResolve(editor.graph, [text.id])
   fontManager.blockNodesUntilFontsResolve(editor.graph, [text.id])
+  expect(fontManager.skipsNode(editor.graph, text.id)).toBe(true)
 
   fontManager.unblockNodes(editor.graph, [text.id])
   expect(redrawNode).not.toHaveBeenCalled()
 
   fontManager.unblockNodes(editor.graph, [text.id])
   expect(redrawNode.mock.calls).toEqual([[text.id, editor.graph]])
+})
+
+test('text no frame left out while it was held back is not drawn again', () => {
+  const { editor, redrawNode, text } = setup()
+  fontManager.blockNodesUntilFontsResolve(editor.graph, [text.id])
+  fontManager.unblockNodes(editor.graph, [text.id])
+  expect(redrawNode).not.toHaveBeenCalled()
 })
 
 test('text of another document is left to that document’s renderers', () => {

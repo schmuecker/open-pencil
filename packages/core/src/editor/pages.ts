@@ -17,6 +17,7 @@ import {
   recoverReaderPage
 } from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts } from '#core/layout'
+import { fontManager } from '#core/text/font/manager'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { createPageLayouts } from './pages/layouts'
@@ -158,6 +159,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     options: PreparePageOptions
   ): Promise<void> {
     const childIds = rootIds.flatMap((id) => ctx.graph.getChildren(id).map((node) => node.id))
+    const generationBefore = fontManager.generation()
     try {
       await prepareGraphFonts(ctx.graph, childIds, {
         loadFont: ctx.loadFont,
@@ -168,7 +170,9 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
         onProgress: options.onProgress
       })
     } finally {
-      ctx.getRenderer()?.invalidateAllPictures()
+      // Pictures, shaped text, and every page's tiles survive a switch that registered no face;
+      // text the preparation hid is redrawn when it is unblocked.
+      if (fontManager.generation() !== generationBefore) ctx.getRenderer()?.invalidateAllPictures()
     }
   }
 

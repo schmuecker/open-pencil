@@ -196,7 +196,7 @@ function renderMaskNodeContent(
   frame: Mat3 | null
 ): void {
   // A mask whose fonts are still prepared masks nothing in yet, so what it masks stays hidden too.
-  if (fontManager.isNodeBlocked(graph, node.id)) return
+  if (fontManager.skipsNode(graph, node.id)) return
   canvas.save()
   canvas.translate(node.x, node.y)
   // As in Figma, a mask's opacity and layer blur reach what it masks; its blend mode does not.
@@ -315,7 +315,7 @@ export function renderNodeSelf(
     node.internalOnly ||
     !node.visible ||
     node.isMask ||
-    fontManager.isNodeBlocked(graph, nodeId)
+    fontManager.skipsNode(graph, nodeId)
   ) {
     return
   }
@@ -386,12 +386,7 @@ function nodeLayerBounds(
  * node-edit mode, left to a live island while the canvas previews, or not yet on its slide.
  */
 function drawsNode(graph: SceneGraph, node: SceneNode, overlays: RenderOverlays): boolean {
-  if (
-    node.internalOnly ||
-    !node.visible ||
-    node.isMask ||
-    fontManager.isNodeBlocked(graph, node.id)
-  )
+  if (node.internalOnly || !node.visible || node.isMask || fontManager.skipsNode(graph, node.id))
     return false
   return (
     overlays.nodeEditState?.nodeId !== node.id &&

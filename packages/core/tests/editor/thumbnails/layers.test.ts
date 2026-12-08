@@ -424,6 +424,7 @@ describe('layer thumbnails', () => {
   test('draw a layer again when text inside it shows after its fonts load', () => {
     const { scheduler, frame, inner, other } = setUp()
     fontManager.blockNodesUntilFontsResolve(editor.graph, [inner.id])
+    fontManager.skipsNode(editor.graph, inner.id)
     const shown = heard(frame)
     const elsewhere = heard(other)
     scheduler.advance()
