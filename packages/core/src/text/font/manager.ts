@@ -356,7 +356,7 @@ export class FontManager {
   }
 
   /** The faces known for a family without asking a provider; see {@link FamilyFaceCatalog}. */
-  familyFacesSync(family: string): FamilyFace[] | null {
+  familyFacesSync(family: string): readonly FamilyFace[] | null {
     return this.faces.facesSync(family)
   }
 

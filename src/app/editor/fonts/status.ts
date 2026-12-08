@@ -16,19 +16,34 @@ export function useDocumentFontStatus() {
   /** A font installed while a retry runs, which may have missed it, retries once more after. */
   let retryAgain = false
 
-  // The page's text faces, kept by layer: a keystroke updates one layer rather than walking
-  // a page of tens of thousands of layers again.
-  let uses = new DocumentFontUses(editor.graph, editor.state.currentPageId)
+  // Each visited page's text faces, kept by layer: a keystroke updates one layer, and a page
+  // shown again is not walked again, which takes long on a page of tens of thousands of layers.
+  // A layer's change reaches every page kept, as `update` forgets text that is not under its page.
+  const pages = new Map<string, DocumentFontUses>()
+  const pageUses = () => {
+    const pageId = editor.state.currentPageId
+    let uses = pages.get(pageId)
+    if (!uses) {
+      uses = new DocumentFontUses(editor.graph, pageId)
+      pages.set(pageId, uses)
+    }
+    return uses
+  }
+  let uses = pageUses()
 
   const refresh = () => {
     revision.value++
   }
-  const rebuild = () => {
-    uses = new DocumentFontUses(editor.graph, editor.state.currentPageId)
+  const showPage = () => {
+    uses = pageUses()
     refresh()
   }
+  const rebuild = () => {
+    pages.clear()
+    showPage()
+  }
   const updateNode = (nodeId: string) => {
-    uses.update(nodeId)
+    for (const kept of pages.values()) kept.update(nodeId)
     refresh()
   }
 
@@ -36,13 +51,14 @@ export function useDocumentFontStatus() {
   // Fonts a paste or script loads reach no resolver, so their arrival refreshes the status too.
   useEditorEvent('font:loaded', refresh)
   useEditorEvent('graph:replaced', rebuild)
-  useEditorEvent('page:changed', rebuild)
+  useEditorEvent('page:changed', showPage)
   useEditorEvent('node:created', (node) => updateNode(node.id))
   useEditorEvent('node:updated', updateNode)
   useEditorEvent('node:reparented', updateNode)
   useEditorEvent('node:reordered', updateNode)
   useEditorEvent('node:deleted', (nodeId) => {
-    uses.remove(nodeId)
+    pages.delete(nodeId)
+    for (const kept of pages.values()) kept.remove(nodeId)
     refresh()
   })
 

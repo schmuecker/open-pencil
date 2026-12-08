@@ -29,6 +29,8 @@ export class FamilyFaceCatalog {
   private hostFaces = new Map<string, readonly FamilyFace[]>()
   private lookups = new Map<string, Promise<FamilyFace[] | null>>()
   private found = new Map<string, FamilyFace[] | null>()
+  /** `facesSync` answers for families not looked up, which every text on a page asks for. */
+  private known = new Map<string, readonly FamilyFace[] | null>()
   private listeners = new Set<() => void>()
 
   constructor(private readonly sources: FamilyFaceSources) {}
@@ -77,8 +79,13 @@ export class FamilyFaceCatalog {
    * or bundled faces. A web family not looked up has none here, and its faces take Google
    * Fonts' names, which a provider would give them too.
    */
-  facesSync(family: string): FamilyFace[] | null {
-    return this.found.get(family) ?? this.installedFaces(family) ?? this.bundledFaces(family)
+  facesSync(family: string): readonly FamilyFace[] | null {
+    const found = this.found.get(family)
+    if (found) return found
+    if (this.known.has(family)) return this.known.get(family) ?? null
+    const faces = this.installedFaces(family) ?? this.bundledFaces(family)
+    this.known.set(family, faces)
+    return faces
   }
 
   /** Whether a family has this face, or nothing found so far says it has not. */
@@ -100,6 +107,7 @@ export class FamilyFaceCatalog {
   forget(): void {
     this.lookups.clear()
     this.found.clear()
+    this.known.clear()
     for (const listener of this.listeners) listener()
   }
 

@@ -29,6 +29,8 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
     return id
   })
   await seedLargeDocument(page, NODE_COUNT)
+  // The recovery copy of the seeded edits writes the whole document; it is not a page switch.
+  await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
   await canvas.waitForRender()
 
   const profiling = process.env.OPENPENCIL_PERF_PROFILE
@@ -36,8 +38,12 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
   if (cdp) {
     await cdp.send('Profiler.enable')
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
-    await cdp.send('Profiler.start')
   }
+  const warmProfile = cdp
+    ? new Promise<unknown>((resolve) =>
+        cdp.on('Profiler.consoleProfileFinished', ({ profile }) => resolve(profile))
+      )
+    : null
   const timings = await page.evaluate(
     async ({ ids, rounds }) => {
       const store = window.openPencil?.getStore?.()
@@ -77,9 +83,11 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
         warm: [],
         pan: []
       }
+      console.profile('warm')
       for (let round = 0; round < rounds; round++) {
         result.warm.push(await timeSwitch(ids[round % 2 === 0 ? 1 : 0]))
       }
+      console.profileEnd('warm')
       let last = await frame()
       for (let step = 0; step < 120; step++) {
         store.state.panX -= 12
@@ -93,10 +101,9 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
     { ids: [firstPageId ?? '', secondPageId], rounds: ROUNDS }
   )
 
-  if (cdp && profiling) {
-    const { profile } = await cdp.send('Profiler.stop')
+  if (warmProfile && profiling) {
     const { writeFile } = await import('node:fs/promises')
-    await writeFile(profiling, JSON.stringify(profile))
+    await writeFile(profiling, JSON.stringify(await warmProfile))
   }
   const warm = timings.warm as SwitchTiming[]
   const median = (values: number[]) => values.toSorted((a, b) => a - b)[values.length >> 1]

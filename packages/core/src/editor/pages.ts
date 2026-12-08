@@ -192,9 +192,13 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     // its fonts. Reading the page brought each set it uses in whole; those on other pages are
     // laid out here, without the rest of their pages.
     const sets = componentSetsUsed(ctx.graph, pageId)
-    await resolveFonts([pageId, ...sets], page.name, options)
-    throwIfAborted(options.signal)
-    if (generation !== pageSwitchGeneration) return null
+    // A page unchanged since it was laid out has its fonts: they were prepared before that, and
+    // no face has been registered since. Sets from other pages can change apart from it.
+    if (sets.length > 0 || !pageLayouts.isCurrent(pageId)) {
+      await resolveFonts([pageId, ...sets], page.name, options)
+      throwIfAborted(options.signal)
+      if (generation !== pageSwitchGeneration) return null
+    }
     if (sets.length > 0)
       ctx.graph.applyDerivedLayoutDuring(() => {
         for (const setId of sets) computeAllLayouts(ctx.graph, setId)
