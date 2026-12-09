@@ -266,17 +266,15 @@ export function routeShownConnectors(graph: SceneGraph, rootId: string): void {
  */
 export function layoutAuthoredNodes(graph: SceneGraph, rootIds: Iterable<string>): void {
   const roots = [...rootIds]
-  const pageIds = new Set<string>()
   let outsidePages = false
   for (const id of roots) {
     sizeAutoResizingText(graph, id)
-    const page = graph.pageOf(id)
-    if (page !== null) pageIds.add(page)
-    else outsidePages = true
+    if (graph.pageOf(id) === null) outsidePages = true
   }
+  // Layers on a page move only themselves and the auto layouts around them, not the page.
   const layout = () => {
     if (outsidePages) computeAllLayouts(graph)
-    else for (const pageId of pageIds) computeAllLayouts(graph, pageId)
+    else graph.withLayoutMutations(() => layOutScopesOnce(graph, roots))
   }
   layout()
   // Layout gives wrapping text its width, which its height follows.

@@ -62,6 +62,11 @@ test('agent edits keep the editor responsive on large pages', async ({ page }) =
       }
       requestAnimationFrame(tick)
       const agent = { session: 'perf', kind: 'mcp', client: 'claude-code' }
+      // The seed is never laid out, and a loaded file is: the first render lays out the page.
+      await automation('tool', { name: 'render', args: { jsx: '<Frame w={1} h={1} />' }, agent })
+      for (let frame = 0; frame < 120; frame++) await new Promise(requestAnimationFrame)
+      frames.length = 0
+      flickerFrames = 0
       const callMs: number[] = []
       if (profiled) console.profile('agent')
       for (let call = 0; call < calls; call++) {

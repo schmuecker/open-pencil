@@ -80,4 +80,26 @@ describe('laying out authored content', () => {
     expect(graph.getNode(first.id)).toMatchObject({ x: 24, y: 24 })
     expect(graph.getNode(second.id)).toMatchObject({ x: 24, y: 90 })
   })
+
+  test('lays out the authored layers and the auto layouts around them, not the rest of the page', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const hug = {
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    } as const
+    // Left as no layout pass would leave it, to show whether one reached it.
+    const elsewhere = graph.createNode('FRAME', page, { ...hug, width: 1, height: 1 })
+    graph.createNode('RECTANGLE', elsewhere.id, { width: 80, height: 30 })
+    const column = graph.createNode('FRAME', page, { ...hug, width: 1, height: 1 })
+    const card = graph.createNode('FRAME', column.id, { ...hug, width: 1, height: 1 })
+    graph.createNode('RECTANGLE', card.id, { width: 40, height: 20 })
+
+    layoutAuthoredNodes(graph, [card.id])
+
+    expect(graph.getNode(card.id)).toMatchObject({ width: 40, height: 20 })
+    expect(graph.getNode(column.id)).toMatchObject({ width: 40, height: 20 })
+    expect(graph.getNode(elsewhere.id)).toMatchObject({ width: 1, height: 1 })
+  })
 })
