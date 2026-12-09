@@ -18,6 +18,9 @@ import {
   type PendingStructureChange
 } from './structure'
 
+/** How many pages left behind keep their index and tiles, to show again at once on return. */
+const KEPT_PAGES = 4
+
 interface ContentResets {
   pageSwitched: () => void
   tooManyStructureChanges: () => void
@@ -37,6 +40,11 @@ export class TilePageContent {
   private pendingStructure: PendingStructureChange[] = []
   /** When the content last changed, so the background stages wait for a quiet spell. */
   private changedAt = Number.NEGATIVE_INFINITY
+  /**
+   * Indexes of pages shown before, least recently left first. Their tiles stay in the cache; a
+   * change to a layer one of them holds drops it with its tiles, as it is not there to apply.
+   */
+  private readonly kept = new Map<string, RenderChunkIndex>()
 
   constructor(
     private readonly now: () => number,
@@ -68,6 +76,7 @@ export class TilePageContent {
    * moves it between interruptible and atomic chunks reshapes them and counts as structural.
    */
   invalidateNode(nodeId: string, graph?: SceneGraph): void {
+    this.forgetKeptPagesHolding(nodeId)
     // An index built later already reflects the change, as for `invalidateStructure`.
     if (!this.chunkIndex) return
     const chunks = this.chunkIndex.getChunksDependingOnNode(nodeId)
@@ -110,6 +119,8 @@ export class TilePageContent {
 
   /** Records that `nodeId` was added, removed, or moved under another parent. */
   invalidateStructure(nodeId: string, parentId?: string | null): void {
+    this.forgetKeptPagesHolding(nodeId)
+    if (parentId) this.forgetKeptPagesHolding(parentId)
     if (!this.chunkIndex) return
     this.pendingStructure.push({ nodeId, parentId: parentId ?? null })
   }
@@ -144,16 +155,21 @@ export class TilePageContent {
     ) {
       this.applyPendingInvalidations(graph, contentGeneration)
     }
-    if (this.chunkIndex && this.page !== pageId) resets.pageSwitched()
+    if (this.chunkIndex && this.page !== pageId) {
+      this.leavePage()
+      resets.pageSwitched()
+    }
     // Without an index nothing can be shown, so a page that arrives mid-gesture builds its index
     // at once; its tiles then fill in under the moving budget rather than after the gesture.
     if (this.chunkIndex === null && pageId) {
-      this.ensureIndex(graph, pageId, contentGeneration)
+      if (!this.returnTo(pageId, contentGeneration)) this.ensureIndex(graph, pageId, contentGeneration)
     }
   }
 
-  /** Drops the index and every recorded change. */
+  /** Drops the index, the kept pages, and every recorded change. */
   reset(): void {
+    for (const index of this.kept.values()) index.dispose()
+    this.kept.clear()
     this.chunkIndex?.dispose()
     this.chunkIndex = null
     this.page = null
@@ -161,6 +177,56 @@ export class TilePageContent {
     this.changedAt = Number.NEGATIVE_INFINITY
     this.pendingInvalidations = []
     this.pendingStructure = []
+  }
+
+  /**
+   * Keeps the page being left, with its tiles, unless changes recorded for it never reached its
+   * index; the least recently left page past the limit goes.
+   */
+  private leavePage(): void {
+    const index = this.chunkIndex
+    const page = this.page
+    this.chunkIndex = null
+    this.page = null
+    if (!index || !page) return
+    if (this.hasPendingWork()) {
+      index.dispose()
+      this.tileCache.dropPage(page)
+    } else {
+      this.kept.set(page, index)
+    }
+    this.pendingInvalidations = []
+    this.pendingStructure = []
+    for (const [oldest, oldestIndex] of this.kept) {
+      if (this.kept.size <= KEPT_PAGES) break
+      this.forget(oldest, oldestIndex)
+    }
+  }
+
+  /** Shows a kept page again: its index as it was, its tiles current but the outdated ones. */
+  private returnTo(pageId: string, contentGeneration: number): boolean {
+    const index = this.kept.get(pageId)
+    if (!index) return false
+    this.kept.delete(pageId)
+    this.chunkIndex = index
+    this.page = pageId
+    this.contentGeneration = contentGeneration
+    this.tileCache.refreshPage(pageId, contentGeneration)
+    return true
+  }
+
+  private forgetKeptPagesHolding(nodeId: string): void {
+    for (const [page, index] of this.kept) {
+      if (page === nodeId || index.getChunksDependingOnNode(nodeId).length > 0) {
+        this.forget(page, index)
+      }
+    }
+  }
+
+  private forget(page: string, index: RenderChunkIndex): void {
+    this.kept.delete(page)
+    index.dispose()
+    this.tileCache.dropPage(page)
   }
 
   private applyPendingInvalidations(graph: SceneGraph, contentGeneration: number): void {

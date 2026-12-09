@@ -5,6 +5,7 @@ import {
   createGridScene,
   idleRenderer,
   isPending,
+  isUnsettled,
   pixelAt,
   renderFramesWhile,
   renderUntilSettled,
@@ -405,6 +406,57 @@ describe('tile page content changes', () => {
       expect(redraw.metrics.interruptibleCompleted).toBe(1)
       expect(controller.isRendered({ pageId, level: 1, x: 0, y: 0 })).toBe(true)
       void text
+    } finally {
+      renderer.destroy()
+    }
+  })
+})
+
+describe('pages shown before', () => {
+  function twoPages() {
+    const graph = new SceneGraph()
+    const first = expectDefined(graph.getPages()[0], 'first page')
+    const second = graph.addPage('Second')
+    const red = graph.createNode('RECTANGLE', first.id, {
+      width: 400,
+      height: 400,
+      fills: color(1, 0, 0)
+    })
+    graph.createNode('RECTANGLE', second.id, { width: 400, height: 400, fills: color(0, 0, 1) })
+    const { surface, renderer } = idleRenderer(ck, first.id)
+    return { graph, first, second, red, surface, renderer, controller: stillController() }
+  }
+
+  test('show their tiles again on the first frame back, whatever colour the other page has', () => {
+    const { graph, first, second, surface, renderer, controller } = twoPages()
+    try {
+      renderUntilSettled(controller, { renderer, graph })
+      renderer.pageId = second.id
+      renderer.pageColor = { r: 0.9, g: 0.9, b: 0.9, a: 1 }
+      renderUntilSettled(controller, { renderer, graph })
+      renderer.pageId = first.id
+      renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
+      const back = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
+      expect(back.covered).toBe(true)
+      expect(back.pending).toBe(false)
+      expect(back.metrics.mandatoryCompleted + back.metrics.interruptibleCompleted).toBe(0)
+      expect(pixelAt(ck, surface, 100, 100)).toEqual([255, 0, 0, 255])
+    } finally {
+      renderer.destroy()
+    }
+  })
+
+  test('draw a change made while another page showed', () => {
+    const { graph, first, second, red, surface, renderer, controller } = twoPages()
+    try {
+      renderUntilSettled(controller, { renderer, graph })
+      renderer.pageId = second.id
+      renderUntilSettled(controller, { renderer, graph })
+      graph.updateNode(red.id, { fills: color(0, 1, 0) })
+      controller.invalidateNode(red.id, graph)
+      renderer.pageId = first.id
+      renderFramesWhile(controller, { renderer, graph }, 30, isUnsettled, 2)
+      expect(pixelAt(ck, surface, 100, 100)).toEqual([0, 255, 0, 255])
     } finally {
       renderer.destroy()
     }

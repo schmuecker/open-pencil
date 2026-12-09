@@ -296,6 +296,19 @@ export class TileImageCache {
     }
   }
 
+  /** Marks the page's tiles current but the outdated ones, for a page shown again unchanged. */
+  refreshPage(pageId: string, contentGeneration: number): void {
+    for (const level of this.entriesByLevel.get(pageId)?.values() ?? []) {
+      for (const entry of level.values()) {
+        entry.contentGeneration = entry.outdated ? contentGeneration - 1 : contentGeneration
+      }
+    }
+  }
+
+  dropPage(pageId: string): void {
+    this.entries.deleteWhere((entry) => entry.key.pageId === pageId)
+  }
+
   clear(): void {
     this.entries.clear()
   }

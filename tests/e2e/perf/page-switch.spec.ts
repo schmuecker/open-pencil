@@ -40,15 +40,18 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
   }
   const warmProfile = cdp
-    ? new Promise<unknown>((resolve) =>
+    ? new Promise<unknown>((resolve) => {
         cdp.on('Profiler.consoleProfileFinished', ({ profile }) => resolve(profile))
-      )
+      })
     : null
   const timings = await page.evaluate(
     async ({ ids, rounds }) => {
-      const store = window.openPencil?.getStore?.()
-      const renderer = store?.renderer
-      if (!store || !renderer) throw new Error('OpenPencil renderer not initialized')
+      const found = window.openPencil?.getStore?.()
+      if (!found) throw new Error('OpenPencil store not initialized')
+      const store = found
+      // The scene canvas draws the tiles; the store's own renderer draws the overlays.
+      const renderer = store.canvasRenderers.find((each) => each.tracksSceneSettlement)
+      if (!renderer) throw new Error('OpenPencil scene renderer not initialized')
       const frame = () => new Promise<number>(requestAnimationFrame)
       const idle = () =>
         !renderer.tiledScenePending &&
@@ -112,7 +115,7 @@ test('page switches and panning stay fast on large pages', async ({ page }, test
     first: timings.first,
     warmSwitchMedianMs: median(warm.map((t) => t.switchMs)),
     warmSettledMedianMs: median(warm.map((t) => t.settledMs)),
-    warmLongestFrameMs: Math.max(...warm.map((t) => t.longestFrameMs)),
+    warmLongestFrameMs: warm.reduce((longest, t) => Math.max(longest, t.longestFrameMs), 0),
     panMedianFrameMs: median(timings.pan),
     panP95FrameMs: timings.pan.toSorted((a, b) => a - b)[Math.floor(timings.pan.length * 0.95)]
   }

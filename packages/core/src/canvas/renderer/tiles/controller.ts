@@ -77,10 +77,12 @@ export class TiledSceneController {
   private readonly decodedPreviewKeys = new Set<string>()
   private passFontGeneration: number | null = null
   private readonly now: () => number
-  /** The dot grid the cached tiles were painted with, which a document kind change replaces. */
-  private dotGrid: number | null = null
-  /** The page colour under the cached tiles, which a theme or page background change replaces. */
-  private pageColor = ''
+  /**
+   * The dot grid and page colour the page's tiles were painted with, which a document kind,
+   * theme, or page background change replaces.
+   */
+  private look = ''
+  private lookPage: string | null = null
   private navigationGeneration = -1
   private navigationActive = false
   private cancelledJobs = 0
@@ -191,13 +193,7 @@ export class TiledSceneController {
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
-    const { r, g, b, a } = renderer.pageColor
-    const pageColor = `${r},${g},${b},${a}`
-    if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
-      this.redrawFromScratch()
-      this.dotGrid = renderer.pageDotGrid
-      this.pageColor = pageColor
-    }
+    this.syncPageLook(renderer)
     this.prepareGeneration(renderer, graph, contentGeneration, navigationGeneration)
     const viewport = {
       minX: -renderer.panX / renderer.zoom,
@@ -350,8 +346,25 @@ export class TiledSceneController {
   }
 
   invalidate(): void {
-    this.cancelledJobs += this.scheduler.clear()
     this.content.reset()
+    this.tileCache.clear()
+    this.clearPlan()
+  }
+
+  private redrawFromScratch(): void {
+    this.invalidate()
+    this.resetView()
+  }
+
+  /** A new recording pass with no plan or pictures; the tiles stay, as each page keeps its own. */
+  private resetView(): void {
+    this.clearPlan()
+    this.decodedPreviewKeys.clear()
+    this.startRecordingPass()
+  }
+
+  private clearPlan(): void {
+    this.cancelledJobs += this.scheduler.clear()
     this.lastCoveredGeneration = ''
     this.lastLevel = null
     this.committedLevel = null
@@ -359,13 +372,15 @@ export class TiledSceneController {
     this.backgroundWaiting = false
     this.costs.clear()
     this.pictureCache.clear()
-    this.tileCache.clear()
   }
 
-  private redrawFromScratch(): void {
-    this.invalidate()
-    this.decodedPreviewKeys.clear()
-    this.startRecordingPass()
+  /** Each page's tiles hold its own colour and grid, so only a change on the same page redraws. */
+  private syncPageLook(renderer: SkiaRenderer): void {
+    const { r, g, b, a } = renderer.pageColor
+    const look = `${renderer.pageDotGrid} ${r},${g},${b},${a}`
+    if (renderer.pageId === this.lookPage && look !== this.look) this.redrawFromScratch()
+    this.lookPage = renderer.pageId
+    this.look = look
   }
 
   destroy(): void {
@@ -385,7 +400,7 @@ export class TiledSceneController {
   ): void {
     this.cancelledJobs += this.scheduler.setGeneration(navigationGeneration, contentGeneration)
     this.content.sync(graph, renderer.pageId, contentGeneration, {
-      pageSwitched: () => this.redrawFromScratch(),
+      pageSwitched: () => this.resetView(),
       tooManyStructureChanges: () => this.invalidate()
     })
   }
