@@ -490,6 +490,7 @@
       "files": [
         "packages/core/src/io/formats/fig/export/index.ts",
         "packages/core/src/io/formats/fig/export/worker.ts",
+        "packages/core/src/io/formats/fig/export/replica/worker.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts",
         "src/app/code/sandbox/frame.ts",
         "src/app/code/sandbox/worker/index.ts",

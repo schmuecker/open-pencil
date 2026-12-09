@@ -1,6 +1,11 @@
 export { readFigFile, parseFigFile, type ParseFigFileOptions } from './read'
 export { madeDuplicateResourcesLocal } from './duplicate-resources'
 export {
+  createFigExportReplica,
+  createFigReplicaWorker,
+  type FigExportReplica
+} from './export/replica/client'
+export {
   exportFigFile,
   exportFigFileStream,
   setFigCanvasCompressor,

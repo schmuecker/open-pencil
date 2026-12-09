@@ -151,7 +151,8 @@ export async function exportFigFileStream(
     options.ck,
     async (runtime) =>
       (patches ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
-      writeFigFile(sourceGraph, runtime, options)
+      writeFigFile(sourceGraph, runtime, options),
+    options.runtime
   )
 }
 

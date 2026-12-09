@@ -65,11 +65,13 @@ function depthOf(graph: SceneGraph, node: SceneNode): number {
 /**
  * Sends `graph`'s edits to the reader worker as they happen, once per task. Layout a page gets
  * as it loads or as its fonts arrive is not sent: the worker's copy never had it, and it reaches
- * every layer of a page. Layout an edit causes is, as it is part of the edit.
+ * every layer of a page. Layout an edit causes is, as it is part of the edit. A copy that must
+ * equal the graph, as one a file is written from, takes `derivedLayout` and gets all of it.
  */
 export function trackFigGraphEdits(
   graph: SceneGraph,
-  post: (edits: FigGraphEdits) => void
+  post: (edits: FigGraphEdits) => void,
+  { derivedLayout = false }: { derivedLayout?: boolean } = {}
 ): FigGraphEditTracker {
   let revision = 0
   let ignored = 0
@@ -79,7 +81,7 @@ export function trackFigGraphEdits(
   const pendingVariables = new Set<string>()
   const pendingCollections = new Set<string>()
   const sent: Array<{ revision: number; ids: Set<string> }> = []
-  const skip = () => ignored > 0 || graph.isApplyingDerivedLayout
+  const skip = () => ignored > 0 || (!derivedLayout && graph.isApplyingDerivedLayout)
 
   function schedule() {
     if (scheduled) return

@@ -2,9 +2,12 @@ import { createEventHook } from '@vueuse/core'
 
 import type { Editor, EditorState } from '@open-pencil/core'
 import {
+  createFigExportReplica,
+  createFigReplicaWorker,
   exportFigFile,
   exportFigFileStream,
-  madeDuplicateResourcesLocal
+  madeDuplicateResourcesLocal,
+  type FigExportReplica
 } from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
@@ -99,7 +102,10 @@ export function createDocumentSourceActions({
    */
   function buildFigStream() {
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
-    return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
+    return exportFigFileStream(editor.graph, {
+      ...figExportOptions(),
+      withoutComments
+    })
   }
 
   /**
@@ -124,11 +130,27 @@ export function createDocumentSourceActions({
     }
   }
 
+  /** A copy of the document in a worker, which writes recovery copies off the main thread. */
+  let replica: { graph: Editor['graph']; copy: FigExportReplica } | null = null
+
+  function figReplica(): FigExportReplica | null {
+    if (typeof Worker === 'undefined') return null
+    if (replica?.graph !== editor.graph) {
+      replica?.copy.stop()
+      replica = {
+        graph: editor.graph,
+        copy: createFigExportReplica(editor.graph, createFigReplicaWorker())
+      }
+    }
+    return replica.copy
+  }
+
   function buildRecoveryFigFile() {
-    return exportFigFile(editor.graph, {
+    const options = {
       pageId: state.currentPageId,
       documentName: state.documentName
-    })
+    }
+    return figReplica()?.exportFigFile(options) ?? exportFigFile(editor.graph, options)
   }
 
   const recovery = createDocumentRecovery({
@@ -359,7 +381,10 @@ export function createDocumentSourceActions({
       setFilePath(null)
       setDocumentKeeper(null)
       setDownloadName(documentFileName(state.documentName, state.documentKind))
-      setStorageBinding({ ...storageLocationOf(location), documentId: createCanvasId() })
+      setStorageBinding({
+        ...storageLocationOf(location),
+        documentId: createCanvasId()
+      })
     })
     if (saved) {
       setSourceIdentity({ handle: null, path: null })
@@ -377,6 +402,8 @@ export function createDocumentSourceActions({
     stopWatchingFile()
     autosave.disposeAutosave()
     recovery.disposeRecovery()
+    replica?.copy.stop()
+    replica = null
   }
 
   return {

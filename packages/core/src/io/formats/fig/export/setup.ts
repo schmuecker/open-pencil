@@ -323,6 +323,14 @@ export interface FigExportSetup {
   recordOwners?: ReadonlyMap<string, string>
 }
 
+/**
+ * A write's text services, with the digests of the fonts the document uses when the caller read
+ * them; a writer in a thread without the document's fonts is given both.
+ */
+export interface FigExportRuntime extends FigNodeChangeExportRuntime {
+  fontDigests?: ReadonlyMap<string, Uint8Array>
+}
+
 export interface FigExportSetupOptions {
   /** Saved identities on pages that may not be loaded; new variable IDs must not claim them. */
   archiveRecordIds?: readonly string[]
@@ -353,10 +361,12 @@ export interface FigExportSetupOptions {
  */
 export async function prepareFigExport(
   graph: SceneGraph,
-  runtime: FigNodeChangeExportRuntime,
+  runtime: FigExportRuntime,
   options: FigExportSetupOptions = {}
 ): Promise<FigExportSetup> {
-  const fontDigestMap = await settleFontDigestMap(graph)
+  const fontDigestMap = runtime.fontDigests
+    ? new Map(runtime.fontDigests)
+    : await settleFontDigestMap(graph)
   const docGuid = { sessionID: 0, localID: 0 }
   const localIdCounter = { value: 2 }
 
@@ -498,6 +508,11 @@ export interface FigFileExtrasOptions extends FigThumbnailOptions {
    * Cloud does; the file is then never the opened archive as it was.
    */
   withoutComments?: boolean
+  /**
+   * Text shaping, face names and font digests supplied by the caller, for a writer in a thread
+   * without the document's fonts; when absent the writer reads the fonts loaded here.
+   */
+  runtime?: FigExportRuntime
 }
 
 /**

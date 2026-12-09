@@ -25,7 +25,7 @@ function decoratedGlyph(glyph: PlacedTextGlyph): DecoratedGlyph {
 }
 
 /** Decorations as Figma saves them, over glyphs saved or just shaped. */
-function textDecorations(
+export function textDecorations(
   node: SceneNode,
   glyphs: readonly PlacedTextGlyph[]
 ): TextDecorationRecord[] {
@@ -45,8 +45,10 @@ function needsShaping(graph: SceneGraph): boolean {
 export async function withFigExportRuntime<T>(
   graph: SceneGraph,
   ck: CanvasKit | undefined,
-  write: (runtime: FigNodeChangeExportRuntime) => Promise<T>
+  write: (runtime: FigNodeChangeExportRuntime) => Promise<T>,
+  supplied?: FigNodeChangeExportRuntime
 ): Promise<T> {
+  if (supplied) return write(supplied)
   const named = { textDecorations, fontStyleName: faceStyleName }
   if (!needsShaping(graph)) return write({ ...EMPTY_EXPORT_RUNTIME, ...named })
   return withTextShaper(ck ?? (await getCanvasKit()), (shapeText) => write({ shapeText, ...named }))

@@ -92,6 +92,8 @@ export default defineConfig(async ({ command, mode }) => {
     cacheDir: cloudSite ? 'node_modules/.vite-cloud' : undefined,
     publicDir: build.publicDir ? 'public' : false,
     base: build.base,
+    // Every worker is started as a module, and the document copy's imports await at top level.
+    worker: { format: 'es' },
     build: {
       // Syntax is lowered to the supported browser baseline; APIs are not polyfilled.
       target: viteBuildTarget(),
