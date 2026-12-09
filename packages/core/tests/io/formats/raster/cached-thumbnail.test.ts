@@ -124,6 +124,8 @@ describe('thumbnail from cached tiles', () => {
   test('has nothing while the rendered tiles hold only part of the page', () => {
     const scene = shownGrid()
     scene.renderer.zoom = 4
+    // While the view pans only the visible tiles are drawn, not the copy of the whole page.
+    scene.renderer.navigationPhase = 'pan'
     const frame = renderFramesWhile(scene.controller, scene, 30, isPending)
     expect(frame.covered).toBe(true)
 
@@ -133,6 +135,8 @@ describe('thumbnail from cached tiles', () => {
   test('does not frame the page while the rendered tiles hold only part of it', () => {
     const scene = shownGrid()
     scene.renderer.zoom = 4
+    // While the view pans only the visible tiles are drawn, not the copy of the whole page.
+    scene.renderer.navigationPhase = 'pan'
     renderFramesWhile(scene.controller, scene, 30, isPending)
     const layerIds = new Set(scene.graph.getNode(scene.pageId)?.childIds)
     const getNode = spyOn(scene.graph, 'getNode')
