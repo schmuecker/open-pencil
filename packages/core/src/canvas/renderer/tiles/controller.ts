@@ -469,11 +469,11 @@ export class TiledSceneController {
     // the content to have been still a while, so an edit in progress rebuilds the visible tiles
     // alone.
     const quiet = this.now() - this.content.lastChangeAt >= BACKGROUND_QUIET_MS
-    const background = !this.navigationActive && !this.backgroundSaturated && quiet
-    this.backgroundWaiting = !this.navigationActive && !this.backgroundSaturated && !quiet
-    if (background) addBackgroundStages(planOptions, stages)
+    const idle = !this.navigationActive && !this.backgroundSaturated
+    this.backgroundWaiting = idle && !quiet
+    if (idle) addBackgroundStages(planOptions, stages, quiet)
     this.tileCache.watchLevels(plannedTileLevels(level, stages))
-    return { planOptions, background }
+    return { planOptions, background: idle && quiet }
   }
 
   private executeJob(

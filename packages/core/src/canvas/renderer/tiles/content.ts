@@ -162,7 +162,8 @@ export class TilePageContent {
     // Without an index nothing can be shown, so a page that arrives mid-gesture builds its index
     // at once; its tiles then fill in under the moving budget rather than after the gesture.
     if (this.chunkIndex === null && pageId) {
-      if (!this.returnTo(pageId, contentGeneration)) this.ensureIndex(graph, pageId, contentGeneration)
+      if (!this.returnTo(pageId, contentGeneration))
+        this.ensureIndex(graph, pageId, contentGeneration)
     }
   }
 

@@ -35,8 +35,21 @@ export function plannedTileLevels(level: number, stages: TileStageLevels): Set<n
   return watched
 }
 
-/** Adds the backdrop, the page copy, and the pyramid to the plan. */
-export function addBackgroundStages(options: TilePlanOptions, stages: TileStageLevels): void {
+/**
+ * Adds the backdrop, the page copy, and the pyramid to the plan once the content has rested;
+ * until then, the page copy's missing tiles alone. Holes in the copy leave a moving view nothing
+ * but the page colour to show, so edits that never rest, such as an agent's, still let them be
+ * drawn, while its outdated tiles keep standing in until the content rests.
+ */
+export function addBackgroundStages(
+  options: TilePlanOptions,
+  stages: TileStageLevels,
+  rested: boolean
+): void {
+  if (!rested) {
+    if (stages.pageBackdrop) options.pageBackdrop = { ...stages.pageBackdrop, missingOnly: true }
+    return
+  }
   options.backdrop = { level: stages.backdrop, overscanTiles: BACKDROP_OVERSCAN }
   options.pageBackdrop = stages.pageBackdrop
   options.pyramid = { levels: PYRAMID_LEVELS }

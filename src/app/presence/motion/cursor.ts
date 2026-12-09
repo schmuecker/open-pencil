@@ -97,8 +97,17 @@ function viewCenter(store: EditorStore): Vector {
 }
 
 /**
+ * Whether the view would glide farther than it shows: the way there is no place the person
+ * looks at, and its frames show tiles not drawn yet, so it jumps instead.
+ */
+function beyondView(store: EditorStore, from: Vector, to: Vector, zoom: number): boolean {
+  const { width, height } = store.getViewportSize()
+  return Math.hypot(to.x - from.x, to.y - from.y) * zoom > Math.hypot(width, height)
+}
+
+/**
  * Pan the view so `point` is centered, at `zoom`, gliding there from where it looks now. `move`
- * applies each step. With animations off, the view moves at once.
+ * applies each step. With animations off, or farther than the view shows, it moves at once.
  */
 export function glideViewTo(
   store: EditorStore,
@@ -117,6 +126,11 @@ export function glideViewTo(
     ? { center: glideAt(motion.view.center, now).point, zoom: store.state.zoom }
     : { center: viewCenter(store), zoom: store.state.zoom }
   if (current.center.x === point.x && current.center.y === point.y && current.zoom === zoom) return
+  if (beyondView(store, current.center, point, current.zoom)) {
+    motion.view = null
+    move(point.x, point.y, zoom)
+    return
+  }
   motion.view = {
     center: { from: current.center, to: point, start: now, duration: FOLLOW_GLIDE_MS },
     fromZoom: current.zoom,

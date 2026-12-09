@@ -35,8 +35,9 @@ export interface TilePlanOptions {
   /**
    * The whole page at a level coarse enough to fit a handful of tiles, rendered right after the
    * visible tiles, so any hole inside the page has a stand-in however far a zoom out reaches.
+   * With `missingOnly`, only tiles never drawn are planned: an outdated one still stands in.
    */
-  pageBackdrop?: { level: number; bounds: TileWorldBounds }
+  pageBackdrop?: { level: number; bounds: TileWorldBounds; missingOnly?: boolean }
   /**
    * Coarser copies of the visible level, each tile downsampled from the four cached tiles twice
    * as fine, built once the visible level and its overscan are complete and up to `levels` deep,
@@ -190,12 +191,13 @@ function planAreaJobs(
   cache: TileImageCache,
   options: TilePlanOptions,
   level: number,
-  bounds: TileWorldBounds
+  bounds: TileWorldBounds,
+  missingOnly = false
 ): TileJob[] {
   const jobs: TileJob[] = []
   for (const key of tileKeysForWorldBounds(options.pageId, level, bounds)) {
     const tile = cache.get(key)
-    if (tile?.contentGeneration === options.contentGeneration) continue
+    if (tile?.contentGeneration === options.contentGeneration || (missingOnly && tile)) continue
     jobs.push({
       key,
       navigationGeneration: options.navigationGeneration,
@@ -252,8 +254,12 @@ export function planTiles(
   const visibleKeys = tileKeysForWorldBounds(options.pageId, options.level, options.viewport)
   const visible = visibleKeys.map((key) => ({ key, tile: cache.get(key) }))
   let jobs = planVisibleJobs(options, visible)
-  if (jobs.length === 0 && options.pageBackdrop) {
-    jobs = planAreaJobs(cache, options, options.pageBackdrop.level, options.pageBackdrop.bounds)
+  const copy = options.pageBackdrop
+  if (copy) {
+    // A page copy with holes stands in for nothing there, so its missing tiles are planned with
+    // the visible ones, behind them: an edit every frame cancels what waits for the next one.
+    const missingOnly = copy.missingOnly === true || jobs.length > 0
+    jobs = jobs.concat(planAreaJobs(cache, options, copy.level, copy.bounds, missingOnly))
   }
   if (jobs.length === 0) {
     const visibleIds = new Set(visibleKeys.map(tileKeyString))

@@ -177,11 +177,14 @@ describe('tile planner', () => {
     cache.clear()
   })
 
-  test('plans the whole page at its coarse level once the visible tiles are fresh', () => {
+  test('plans the missing page copy behind the visible tiles, and the whole page once they are fresh', () => {
     const cache = new TileImageCache()
     const pageBackdrop = { level: 0.25, bounds: { minX: 0, minY: 0, maxX: 3000, maxY: 1500 } }
     const pending = planTiles(cache, baseOptions({ overscanTiles: 1, pageBackdrop }))
-    expect(pending.jobs.every((job) => job.key.level === 1)).toBe(true)
+    const firstCopyJob = pending.jobs.findIndex((job) => job.key.level === 0.25)
+    expect(pending.jobs.slice(0, firstCopyJob).every((job) => job.key.level === 1)).toBe(true)
+    expect(pending.jobs.slice(firstCopyJob).every((job) => job.key.level === 0.25)).toBe(true)
+    expect(pending.jobs.length - firstCopyJob).toBe(2 * 1)
     cache.install(rendered(0), 2)
     cache.install(rendered(1), 2)
     const page = planTiles(cache, baseOptions({ overscanTiles: 1, pageBackdrop }))

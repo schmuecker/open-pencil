@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
+  color,
   createGridScene,
   renderFramesWhile,
   steppedClock,
@@ -8,6 +9,7 @@ import {
 } from '#core-tests/canvas/renderer/tiles/helpers'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 
@@ -90,6 +92,43 @@ describe('background tile stages', () => {
       expect(idle.backgroundPending).toBe(false)
     } finally {
       small.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('draws the missing page copy while edits never let the content rest', () => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    // Far past the viewport, so the page copy is coarser than the visible level.
+    graph.createNode('RECTANGLE', pageId, {
+      x: 10_000,
+      y: 6_000,
+      width: 400,
+      height: 400,
+      fills: color(0.8, 0.2, 0.2)
+    })
+    const edited = expectDefined(graph.getChildren(pageId)[0], 'edited square')
+    // Stopped while editing: the content never rests for the quiet spell, and no frame runs out
+    // of time.
+    const clock = steppedClock()
+    const controller = new TiledSceneController({ now: clock.now })
+    try {
+      // An agent edits a layer every frame.
+      for (let generation = 1; generation <= 40; generation++) {
+        graph.updateNode(edited.id, { fills: color(generation / 40, 0.4, 0.8) })
+        controller.invalidateNode(edited.id, graph)
+        controller.renderFrame(renderer, surface.getCanvas(), graph, generation, 0)
+      }
+      // The view glides to the far layer, where no visible tile was ever drawn, in a frame with
+      // no time to draw one.
+      clock.step = 100
+      renderer.panX = -9_800
+      renderer.panY = -5_900
+      renderer.navigationPhase = 'pan'
+      const moved = controller.renderFrame(renderer, surface.getCanvas(), graph, 40, 1)
+      expect(moved.uncoveredContentAreaCount).toBe(0)
+      expect(moved.fallbackTileCount).toBeGreaterThan(0)
+    } finally {
+      controller.destroy()
       renderer.destroy()
     }
   })
