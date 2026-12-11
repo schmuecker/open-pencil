@@ -124,3 +124,23 @@ test('a copy that could not take an edit hands writes back to this thread', asyn
     replica.stop()
   }
 })
+
+test('a document too large to send to the copy is written on this thread', async () => {
+  const { graph } = documentWithLayout()
+  const port = inProcessPort()
+  port.postMessage = () => {
+    throw new DOMException('Data cannot be cloned, out of memory.', 'DataCloneError')
+  }
+  const replica = createFigExportReplica(graph, port)
+  const warn = console.warn
+  console.warn = () => undefined
+  try {
+    expect(await replica.exportFigFile({ documentName: 'Doc' })).toEqual(
+      await exportFigFile(graph, { documentName: 'Doc' })
+    )
+    expect(replica.exportFigFile()).toBeNull()
+  } finally {
+    console.warn = warn
+    replica.stop()
+  }
+})

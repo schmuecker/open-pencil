@@ -10,6 +10,9 @@ export interface FigReplicaExportOptions {
 }
 
 export type FigReplicaRequest =
+  /** Layers of the document the next `load` takes, sent apart so no one message holds them all. */
+  | { type: 'nodes'; nodes: SerializedSceneGraph['nodes'] }
+  /** The document but its layers, which came in `nodes` before it. */
   | { type: 'load'; graph: SerializedSceneGraph }
   | { type: 'edits'; edits: FigGraphEdits }
   /** Images the graph gained since the copy last heard of them, and those it dropped. */

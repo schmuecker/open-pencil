@@ -1,11 +1,12 @@
 import type { ShapedText } from '@open-pencil/fig/node-change'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { standardStyleName } from '@open-pencil/scene-graph/font-style'
+import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { exportFigFile } from '#core/io/formats/fig/export'
 import { textDecorations } from '#core/io/formats/fig/export/runtime'
-import { deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import { deserializeSceneGraph, type SerializedSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import { applyFigGraphEdits } from '#core/kiwi/fig/population/edits'
 
 import type { FigReplicaRequest, FigReplicaResponse } from './protocol'
@@ -16,6 +17,7 @@ import type { FigReplicaRequest, FigReplicaResponse } from './protocol'
  */
 export function createFigReplicaHost(respond: (response: FigReplicaResponse) => void) {
   let graph: SceneGraph | null = null
+  let nodes: SerializedSceneGraph['nodes'] = []
   // Edits are applied in order, and an export waits for those sent before it.
   let queue: Promise<void> = Promise.resolve()
   // This thread has none of the document's fonts: text comes shaped from the main thread, and
@@ -33,8 +35,13 @@ export function createFigReplicaHost(respond: (response: FigReplicaResponse) => 
   })
 
   async function handle(request: FigReplicaRequest): Promise<void> {
+    if (request.type === 'nodes') {
+      appendAll(nodes, request.nodes)
+      return
+    }
     if (request.type === 'load') {
-      graph = deserializeSceneGraph(request.graph)
+      graph = deserializeSceneGraph({ ...request.graph, nodes })
+      nodes = []
       return
     }
     if (!graph) throw new Error('The document copy has not been loaded')

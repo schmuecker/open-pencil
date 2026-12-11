@@ -1,9 +1,11 @@
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import type { ShapedText } from '@open-pencil/fig/node-change'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { shapeText } from '#core/canvas/text/shape'
 import { getCanvasKit } from '#core/canvaskit'
+import { exportFigFile as writeOnThisThread } from '#core/io/formats/fig/export'
 import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 import { serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import { trackFigGraphEdits } from '#core/kiwi/fig/population/edits'
@@ -35,6 +37,9 @@ export interface FigExportReplica {
   exportFigFile(options?: FigReplicaExportOptions): Promise<Uint8Array> | null
   stop(): void
 }
+
+/** Layers, or shaped texts, per message to the copy. */
+const BATCH = 20_000
 
 /**
  * A copy of `graph` in `port`'s thread that takes every edit as it is made, layout included, so a
@@ -95,8 +100,12 @@ export function createFigExportReplica(graph: SceneGraph, port: FigReplicaPort):
     tracker.flush()
     const snapshot = serializeSceneGraph(graph)
     for (const [hash] of snapshot.images) sentImages.add(hash)
+    // One message holding every layer of a large document outgrows what a structured clone can.
+    for (let start = 0; start < snapshot.nodes.length; start += BATCH) {
+      post({ type: 'nodes', nodes: snapshot.nodes.slice(start, start + BATCH) })
+    }
     // Copied, not transferred: the images stay the document's.
-    post({ type: 'load', graph: snapshot })
+    post({ type: 'load', graph: { ...snapshot, nodes: [] } })
     loaded = true
   }
 
@@ -136,24 +145,35 @@ export function createFigExportReplica(graph: SceneGraph, port: FigReplicaPort):
     const [canvasKit, digests] = await Promise.all([getCanvasKit(), settleFontDigestMap(graph)])
     if (failed) throw new Error('The document copy failed')
     // From here to the request nothing waits, so the copy gets the document as it is now.
-    if (loaded) tracker.flush()
-    else load()
-    syncImages()
-    post({
-      type: 'fonts',
-      shaped: shapedText(canvasKit),
-      faces: fontManager
+    try {
+      if (loaded) tracker.flush()
+      else load()
+      syncImages()
+      const faces = fontManager
         .familiesWithFoundFaces()
-        .map((family) => [
+        .map((family): [string, Array<[number, boolean, string]>] => [
           family,
           (fontManager.familyFacesSync(family) ?? []).map((face) => [
             face.weight,
             face.italic,
             face.style
           ])
-        ]),
-      digests: [...digests]
-    })
+        ])
+      const shaped = shapedText(canvasKit)
+      // Every batch names the faces and digests again; the copy keeps the last.
+      for (let start = 0; start === 0 || start < shaped.length; start += BATCH) {
+        post({
+          type: 'fonts',
+          shaped: shaped.slice(start, start + BATCH),
+          faces,
+          digests: [...digests]
+        })
+      }
+    } catch (error) {
+      // A message the copy cannot take leaves it behind the document: this thread writes.
+      fail(errorMessage(error))
+      return writeOnThisThread(graph, options)
+    }
     const requestId = ++nextRequest
     return new Promise<Uint8Array>((resolve, reject) => {
       waiting.set(requestId, { resolve, reject })
