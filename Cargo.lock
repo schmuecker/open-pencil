@@ -3877,6 +3877,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pencil-engine"
+version = "0.0.0"
+
+[[package]]
 name = "open-pencil-fig"
 version = "0.3.0"
 dependencies = [

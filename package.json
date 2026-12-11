@@ -13,6 +13,7 @@
     "packages/drawio",
     "packages/mermaid",
     "packages/html-engine",
+    "packages/engine",
     "packages/kiwi",
     "packages/fig",
     "packages/core",

@@ -617,6 +617,18 @@
         "vue": "^3.5.47",
       },
     },
+    "packages/engine": {
+      "name": "@open-pencil/engine",
+      "version": "0.18.0",
+      "devDependencies": {
+        "@open-pencil/package-artifacts-tools": "workspace:*",
+        "@types/bun": "^1.4.5",
+        "typescript": "npm:@typescript/typescript6@^6.0.2",
+      },
+      "peerDependencies": {
+        "@open-pencil/scene-graph": "workspace:*",
+      },
+    },
     "packages/feedback": {
       "name": "@open-pencil/feedback",
       "version": "0.18.0",
@@ -2143,6 +2155,8 @@
     "@open-pencil/emit": ["@open-pencil/emit@workspace:packages/emit"],
 
     "@open-pencil/emoji-metrics-tools": ["@open-pencil/emoji-metrics-tools@workspace:tools/generate/emoji-metrics"],
+
+    "@open-pencil/engine": ["@open-pencil/engine@workspace:packages/engine"],
 
     "@open-pencil/feedback": ["@open-pencil/feedback@workspace:packages/feedback"],
 

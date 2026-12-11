@@ -1,0 +1,13 @@
+[package]
+name = "open-pencil-engine"
+version = "0.0.0"
+description = "OpenPencil's document engine: layers as columns in WebAssembly memory, their world bounds, and the layers a view shows."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
