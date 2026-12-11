@@ -10,6 +10,10 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { seedLargeDocument } from '#tests/helpers/large-document'
 
 const NODE_COUNT = Number(process.env.OPENPENCIL_PERF_NODES ?? 20_000)
+/** Layers on the second page, which page switches visit; two pages of a million outgrow a tab. */
+const SECOND_PAGE_NODES = Number(process.env.OPENPENCIL_PERF_SECOND_PAGE_NODES ?? NODE_COUNT)
+/** Shadows, inner shadows, background blurs on glass cards, and layer blurs on some rows. */
+const EFFECTS = Boolean(process.env.OPENPENCIL_PERF_EFFECTS)
 /** A gap between two shown frames this long is a visible stall. */
 const STALL_MS = 50
 
@@ -107,7 +111,7 @@ test('records large pages frame by frame while they switch, pan, and take agent 
   await canvas.waitForInit()
   await canvas.clearCanvas()
   const firstPageId = await page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)
-  await seedLargeDocument(page, NODE_COUNT)
+  await seedLargeDocument(page, NODE_COUNT, { effects: EFFECTS })
   const secondPageId = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -115,7 +119,7 @@ test('records large pages frame by frame while they switch, pan, and take agent 
     await store.switchPage(id)
     return id
   })
-  await seedLargeDocument(page, NODE_COUNT)
+  await seedLargeDocument(page, SECOND_PAGE_NODES, { effects: EFFECTS })
   await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
   await canvas.waitForRender()
   await settle(page)
@@ -123,9 +127,10 @@ test('records large pages frame by frame while they switch, pan, and take agent 
   const root = process.env.OPENPENCIL_PERF_RECORDINGS ?? testInfo.outputPath('recordings')
   const results: Record<string, ReturnType<typeof saveRecording>> = {}
 
-  // The first visit to each page builds its index; the second shows what a warm switch looks like.
+  // The first visit to the first page builds its index; the return to it is a warm switch, and
+  // panning and agent edits then happen on it.
   results['page-switch'] = await record(page, join(root, 'page-switch'), async () => {
-    for (const pageId of [firstPageId, secondPageId, firstPageId, secondPageId]) {
+    for (const pageId of [firstPageId, secondPageId, firstPageId]) {
       await page.evaluate((id) => window.openPencil?.getStore?.().switchPage(id ?? ''), pageId)
       await settle(page)
     }
@@ -161,6 +166,14 @@ test('records large pages frame by frame while they switch, pan, and take agent 
     await settle(page)
   })
 
-  console.log(JSON.stringify({ nodes: NODE_COUNT, recordings: root, ...results }))
+  console.log(
+    JSON.stringify({
+      nodes: NODE_COUNT,
+      effects: EFFECTS,
+      secondPageNodes: SECOND_PAGE_NODES,
+      recordings: root,
+      ...results
+    })
+  )
   for (const result of Object.values(results)) expect(result.frames).toBeGreaterThan(0)
 })
