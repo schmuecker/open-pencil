@@ -21,7 +21,6 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { textLinesReach } from '@open-pencil/scene-graph/text'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { mayHoldEmoji } from '#core/text/emoji'
 import { measureTextInk } from '#core/text/ink'
@@ -75,25 +74,28 @@ const PAINTING_CONTAINERS = new Set([
   'SLIDE'
 ])
 
-/** The axis-aligned box around `bounds` once `matrix` maps it. */
+/**
+ * The axis-aligned box around `bounds` once `matrix` maps it. Drawing a page maps every layer's
+ * box, so the corners are mapped here as numbers, with no arrays; a NaN corner makes a NaN box.
+ */
 export function mapVisualBounds(matrix: Mat3, bounds: VisualBounds): VisualBounds {
-  const points = Matrix.mapPoints(matrix, [
-    bounds.minX,
-    bounds.minY,
-    bounds.maxX,
-    bounds.minY,
-    bounds.maxX,
-    bounds.maxY,
-    bounds.minX,
-    bounds.maxY
-  ])
-  const xs = [points[0], points[2], points[4], points[6]]
-  const ys = [points[1], points[3], points[5], points[7]]
+  const [a, b, c, d, e, f, g, h, i] = matrix
+  const x = (px: number, py: number) => (a * px + b * py + c) / (g * px + h * py + i)
+  const y = (px: number, py: number) => (d * px + e * py + f) / (g * px + h * py + i)
+  const { minX, minY, maxX, maxY } = bounds
+  const x0 = x(minX, minY)
+  const x1 = x(maxX, minY)
+  const x2 = x(maxX, maxY)
+  const x3 = x(minX, maxY)
+  const y0 = y(minX, minY)
+  const y1 = y(maxX, minY)
+  const y2 = y(maxX, maxY)
+  const y3 = y(minX, maxY)
   return {
-    minX: minOf(xs),
-    minY: minOf(ys),
-    maxX: maxOf(xs),
-    maxY: maxOf(ys)
+    minX: Math.min(x0, x1, x2, x3),
+    minY: Math.min(y0, y1, y2, y3),
+    maxX: Math.max(x0, x1, x2, x3),
+    maxY: Math.max(y0, y1, y2, y3)
   }
 }
 
