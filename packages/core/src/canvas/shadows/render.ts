@@ -359,7 +359,7 @@ function renderInnerShadow(
  * what lies under the shape through its fills.
  */
 export function isolatesInnerShadows(node: SceneNode): boolean {
-  if (isLayerContainer(node) || !castsFromOwnShape(node)) return false
+  if (node.effects.length === 0 || isLayerContainer(node) || !castsFromOwnShape(node)) return false
   if (node.effects.some((effect) => effect.visible && effect.type === 'GLASS')) return false
   const shadows = node.effects.filter((effect) => effect.visible && effect.type === 'INNER_SHADOW')
   return (

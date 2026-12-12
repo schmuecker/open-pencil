@@ -275,7 +275,9 @@ export function textureReach(node: SceneNode): number {
  */
 function withDrawnEffects(node: SceneNode, content: VisualBounds, matrix: Mat3): VisualBounds {
   const blur = drawnLayerBlurReach(node) + textureReach(node)
-  return swept(withDrawnShadows(node, content, matrix), matrix, {
+  const shadowed = withDrawnShadows(node, content, matrix)
+  if (blur === 0) return shadowed
+  return swept(shadowed, matrix, {
     minX: -blur,
     minY: -blur,
     maxX: blur,
