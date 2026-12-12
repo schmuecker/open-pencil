@@ -39,6 +39,7 @@ import type {
   SceneGraphEventHandlers,
   SceneNode,
   SharedStyleType,
+  SpatialIndex,
   Variable,
   VariableCollection,
   VariableType,
@@ -101,6 +102,8 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
+  /** Where layers lie, kept by the host when it has one (`packages/engine`); hit tests use it. */
+  spatialIndex: SpatialIndex | null = null
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {

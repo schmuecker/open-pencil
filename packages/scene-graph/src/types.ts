@@ -37,6 +37,15 @@ export type SceneGraphEventHandlers = Partial<{
   ) => void
 }>
 
+/**
+ * Finds layers by where they lie, faster than a walk of the graph. `layersIn` returns every
+ * layer on the page whose box, grown by its stroke's reach, meets the rectangle, and may return
+ * more; null means it cannot answer for that page, so the caller walks the graph instead.
+ */
+export interface SpatialIndex {
+  layersIn(pageId: string, x0: number, y0: number, x1: number, y1: number): Iterable<string> | null
+}
+
 /** The document's records besides its nodes, which edits report changing as they do nodes. */
 export type DocumentRecordKind = 'variable' | 'collection'
 

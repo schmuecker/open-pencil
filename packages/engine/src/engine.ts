@@ -55,9 +55,10 @@ export class Engine {
     width: number,
     height: number,
     rotation: number,
+    outset: number,
     flags: number
   ): void {
-    this.#call.place(this.#handle, slot, x, y, width, height, rotation, flags)
+    this.#call.place(this.#handle, slot, x, y, width, height, rotation, outset, flags)
   }
 
   /** Removes `slot` and every slot under it, and returns the slots it freed. */
@@ -65,7 +66,7 @@ export class Engine {
     return this.#output(this.#call.remove(this.#handle, slot))
   }
 
-  /** The slot's axis-aligned bounds in its page, as `[x0, y0, x1, y1]`. */
+  /** The slot's axis-aligned bounds in its page, grown by its outset, as `[x0, y0, x1, y1]`. */
   bounds(slot: number): Float64Array {
     const at = this.#call.bounds(this.#handle, slot)
     return new Float64Array(this.#memory.buffer, at, 4).slice()

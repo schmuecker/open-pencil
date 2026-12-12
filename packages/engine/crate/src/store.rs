@@ -236,7 +236,7 @@ impl Store {
         };
         self.world[i] = world;
         self.page[i] = page;
-        self.bounds[i] = world.box_bounds(placement.width, placement.height);
+        self.bounds[i] = world.box_bounds(placement.width, placement.height, placement.outset);
         self.relist(slot);
     }
 
@@ -275,7 +275,7 @@ impl Store {
         }
     }
 
-    /// The layer's axis-aligned bounds in its page, as `[x0, y0, x1, y1]`.
+    /// The layer's axis-aligned bounds in its page, grown by its outset, as `[x0, y0, x1, y1]`.
     pub fn bounds(&mut self, slot: u32) -> [f64; 4] {
         self.flush();
         self.bounds[slot as usize]

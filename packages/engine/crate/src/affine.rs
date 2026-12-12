@@ -72,13 +72,14 @@ impl Affine {
         )
     }
 
-    /// The axis-aligned bounds of the box `(0, 0, w, h)` once mapped.
-    pub fn box_bounds(&self, w: f64, h: f64) -> [f64; 4] {
+    /// The axis-aligned bounds of the box `(-o, -o, w + o, h + o)` once mapped.
+    pub fn box_bounds(&self, w: f64, h: f64, o: f64) -> [f64; 4] {
+        let (x0, y0, x1, y1) = (-o, -o, w + o, h + o);
         let corners = [
-            self.map(0.0, 0.0),
-            self.map(w, 0.0),
-            self.map(w, h),
-            self.map(0.0, h),
+            self.map(x0, y0),
+            self.map(x1, y0),
+            self.map(x1, y1),
+            self.map(x0, y1),
         ];
         let mut bounds = [
             f64::INFINITY,
@@ -109,6 +110,8 @@ pub struct Placement {
     pub flip_y: bool,
     /// A line turns about its start; every other layer about its middle.
     pub line: bool,
+    /// How far past its box the layer takes a click, as its stroke reaches.
+    pub outset: f64,
 }
 
 impl Placement {
@@ -144,7 +147,7 @@ mod tests {
             rotation: 90.0,
             ..Default::default()
         };
-        let [x0, y0, x1, y1] = placement.local().box_bounds(10.0, 10.0);
+        let [x0, y0, x1, y1] = placement.local().box_bounds(10.0, 10.0, 0.0);
         for (got, want) in [(x0, 0.0), (y0, 0.0), (x1, 10.0), (y1, 10.0)] {
             assert!((got - want).abs() < 1e-9, "{got} != {want}");
         }

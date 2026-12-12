@@ -57,6 +57,7 @@ pub extern "C" fn place(
     width: f64,
     height: f64,
     rotation: f64,
+    outset: f64,
     flags: u32,
 ) {
     let placement = Placement {
@@ -68,6 +69,7 @@ pub extern "C" fn place(
         flip_x: flags & 1 != 0,
         flip_y: flags & 2 != 0,
         line: flags & 4 != 0,
+        outset,
     };
     engine(handle).store.place(slot, placement);
 }

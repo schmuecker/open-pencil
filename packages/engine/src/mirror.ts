@@ -1,8 +1,7 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, SpatialIndex } from '@open-pencil/scene-graph'
+import { strokeReach } from '@open-pencil/scene-graph/outline'
 
 import { type Engine, NO_SLOT, SlotKind } from './engine'
-
-const PLACEMENT_KEYS = new Set<string>(['x', 'y', 'width', 'height', 'rotation', 'flipX', 'flipY'])
 
 /** World bounds as the scene graph's `getAxisAlignedWorldBounds` gives them. */
 export interface Bounds {
@@ -15,9 +14,9 @@ export interface Bounds {
 /**
  * A graph's layers kept in an engine store from the graph's own events, so their world bounds
  * and the layers a view of a page shows come from WebAssembly memory rather than a walk of
- * the graph.
+ * the graph. It serves as the graph's spatial index while it lives.
  */
-export class GraphMirror {
+export class GraphMirror implements SpatialIndex {
   readonly #slots = new Map<string, number>()
   readonly #ids: (string | undefined)[] = []
   readonly #unsubscribe: () => void
@@ -31,9 +30,9 @@ export class GraphMirror {
     if (root) this.#addTree(root)
     this.#unsubscribe = graph.onNodeEvents({
       created: (node) => this.#addTree(node),
-      updated: (id, changes) => {
-        if (Object.keys(changes).some((key) => PLACEMENT_KEYS.has(key))) this.#place(id)
-      },
+      // Placing a layer costs less than telling which fields move it or reach its stroke.
+      updated: (id) => this.#place(id),
+      previewUpdated: (id) => this.#place(id),
       deleted: (id) => this.#remove(id),
       // A reparent keeps the layer's place on the canvas by new coordinates, with no update event.
       reparented: (id) => {
@@ -42,6 +41,7 @@ export class GraphMirror {
       },
       reordered: (id) => this.#parent(id)
     })
+    graph.spatialIndex = this
   }
 
   #addTree(node: SceneNode): void {
@@ -74,7 +74,8 @@ export class GraphMirror {
     const node = this.graph.getNode(id)
     if (slot === undefined || !node) return
     const flags = (node.flipX ? 1 : 0) | (node.flipY ? 2 : 0) | (node.type === 'LINE' ? 4 : 0)
-    this.engine.place(slot, node.x, node.y, node.width, node.height, node.rotation, flags)
+    const outset = strokeReach(node)
+    this.engine.place(slot, node.x, node.y, node.width, node.height, node.rotation, outset, flags)
   }
 
   #remove(id: string): void {
@@ -94,11 +95,11 @@ export class GraphMirror {
     return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
   }
 
-  /** The ids of the layers on `pageId` whose bounds meet `rect`, in no order. */
-  layersIn(pageId: string, rect: Bounds): string[] {
+  /** The ids of the layers on `pageId` whose bounds meet the rectangle, in no order. */
+  layersIn(pageId: string, x0: number, y0: number, x1: number, y1: number): string[] | null {
     const page = this.#slots.get(pageId)
-    if (page === undefined) return []
-    const slots = this.engine.query(page, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height)
+    if (page === undefined) return null
+    const slots = this.engine.query(page, x0, y0, x1, y1)
     const ids: string[] = []
     for (const slot of slots) {
       const id = this.#ids[slot]
@@ -109,5 +110,7 @@ export class GraphMirror {
 
   dispose(): void {
     this.#unsubscribe()
+    if (this.graph.spatialIndex === this) this.graph.spatialIndex = null
+    this.engine.dispose()
   }
 }

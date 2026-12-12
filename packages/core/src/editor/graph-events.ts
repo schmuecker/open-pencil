@@ -2,6 +2,7 @@ import type { SceneGraph, SceneGraphEvents, SceneNode } from '@open-pencil/scene
 import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { createSpatialIndexKeeper } from '#core/editor/spatial-index'
 import { markFlowChanged } from '#core/layout/derived'
 
 type EmittedGraphEventName = keyof SceneGraphEvents
@@ -191,8 +192,11 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
     markFlowChanged(graph, parentId)
   }
 
+  const followInEngine = createSpatialIndexKeeper()
+
   function subscribeToGraph() {
     unbindGraphEvents?.()
+    followInEngine(options.getGraph())
     unbindGraphEvents = options.getGraph().onNodeEvents({
       updated: onNodeUpdated,
       previewUpdated: onNodePreviewUpdated,
@@ -237,6 +241,7 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
   }
 
   function unsubscribeFromGraph() {
+    followInEngine(null)
     unbindGraphEvents?.()
     unbindGraphEvents = null
   }

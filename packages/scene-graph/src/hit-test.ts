@@ -1,6 +1,7 @@
 import { hitsConnectorLine } from './connectors/hit'
 import { getWorldMatrix } from './coordinate'
 import type { SceneGraph } from './graph'
+import { topLayersNear } from './hit-test-near'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
 import Matrix from './matrix'
@@ -226,6 +227,15 @@ function insideMasks(
   })
 }
 
+/**
+ * Whether a press or hover can land on the layer. A locked layer and everything in it are
+ * invisible to them, as in Figma: a click falls through to what lies under it, and a drag from it
+ * draws a marquee.
+ */
+function takesClicks(child: SceneNode, walk: HitWalk): boolean {
+  return !child.internalOnly && child.visible && (!child.locked || walk.locked)
+}
+
 /** The topmost layer under the point among a container's children. */
 function hitTestChildren(
   graph: SceneGraph,
@@ -244,6 +254,7 @@ function hitTestChildren(
   }
 
   const order = paintOrder(parent)
+  const near = topLayersNear(graph, parent, px, py, walk.pad, walk.drawn)
   const runAt = maskRunCursor(graph, order)
   // Each run's masks are tested once per query, however many siblings they mask.
   const covered = new Map<MaskRun, boolean>()
@@ -256,12 +267,11 @@ function hitTestChildren(
     }
     return hit
   }
+  // ponytail: still one set lookup per top-level layer; an index of paint order would skip them.
   for (let i = order.length - 1; i >= 0; i--) {
     const run = runAt(i)
-    const child = graph.nodes.get(order[i])
-    // A locked layer and everything in it are invisible to a press and to hover, as in Figma: a
-    // click falls through to what lies under it, and a drag from it draws a marquee.
-    if (!child || child.internalOnly || !child.visible || (child.locked && !walk.locked)) continue
+    const child = near && !near.has(order[i]) ? undefined : graph.nodes.get(order[i])
+    if (!child || !takesClicks(child, walk)) continue
     // Where its masks cut a layer away, a click falls through to what lies under it (Figma, live).
     if (!inside(run)) continue
     const at = on(walk, child, px, py)

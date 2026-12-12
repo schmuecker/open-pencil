@@ -84,7 +84,7 @@ describe('GraphMirror', () => {
 
     graph.deleteNode(flipped.id)
     expect(mirror.bounds(flipped.id)).toBeNull()
-    expect(mirror.layersIn(page, { x: -1e6, y: -1e6, width: 2e6, height: 2e6 }).sort()).toEqual(
+    expect(mirror.layersIn(page, -1e6, -1e6, 1e6, 1e6)?.sort()).toEqual(
       [frame.id, ...frame.childIds].sort()
     )
   })
@@ -97,6 +97,6 @@ describe('GraphMirror', () => {
     graph.createNode('RECTANGLE', page, { x: 5000, y: 5000, width: 20, height: 20 })
     graph.createNode('RECTANGLE', other, { x: 10, y: 10, width: 20, height: 20 })
     const mirror = await mirrored(graph)
-    expect(mirror.layersIn(page, { x: 0, y: 0, width: 100, height: 100 })).toEqual([near.id])
+    expect(mirror.layersIn(page, 0, 0, 100, 100)).toEqual([near.id])
   })
 })
