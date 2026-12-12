@@ -9,6 +9,8 @@ import { useLocale } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import { loadFont, onInstalledFontsChanged, requestLocalFontAccess } from '@/app/editor/fonts'
 
+const PLACEMENT_FIELDS: ReadonlySet<string> = new Set(['x', 'y', 'width', 'height'])
+
 export function useDocumentFontStatus() {
   const editor = useEditorStore()
   const revision = ref(0)
@@ -53,7 +55,11 @@ export function useDocumentFontStatus() {
   useEditorEvent('graph:replaced', rebuild)
   useEditorEvent('page:changed', showPage)
   useEditorEvent('node:created', (node) => updateNode(node.id))
-  useEditorEvent('node:updated', updateNode)
+  // A move or resize, as layout makes one for every layer it places, changes no face.
+  useEditorEvent('node:updated', (nodeId, changes) => {
+    if (Object.keys(changes).every((key) => PLACEMENT_FIELDS.has(key))) return
+    updateNode(nodeId)
+  })
   useEditorEvent('node:reparented', updateNode)
   useEditorEvent('node:reordered', updateNode)
   useEditorEvent('node:deleted', (nodeId) => {
