@@ -21,17 +21,18 @@ const WARM_UP_SIZE = 128
 
 /** Whether any layer on the page has a progressive blur or a glass effect. */
 function pageHasHeavyEffects(graph: SceneGraph, pageId: string): boolean {
-  const stack = [...graph.getChildren(pageId)]
-  while (stack.length > 0) {
-    const node = stack.pop()
+  const stack = [...(graph.getNode(pageId)?.childIds ?? [])]
+  for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+    const node = graph.getNode(id)
     if (!node) continue
     if (
+      node.effects.length > 0 &&
       node.effects.some(
         (effect) => effect.visible && (effect.progressive || effect.type === 'GLASS')
       )
     )
       return true
-    for (const child of graph.getChildren(node.id)) stack.push(child)
+    for (const childId of node.childIds) stack.push(childId)
   }
   return false
 }
@@ -115,10 +116,10 @@ export function warmUpEffectPrograms(
   if (r.effectProgramsWarm || r.tiledSceneBackgroundPending) return
   const pageId = r.pageId
   if (!pageId || navigating(r.navigationPhase) || r.effectWarmUpFailedPage === pageId) return
-  // A page found without such effects is scanned again only once the document changes, so
-  // switching between pages does not walk each again.
-  if (r.effectWarmUpScans.get(pageId) === sceneVersion) return
-  r.effectWarmUpScans.set(pageId, sceneVersion)
+  // A page found without such effects is scanned again only once the document changes.
+  const scan = r.effectWarmUpScan
+  if (scan?.pageId === pageId && scan.sceneVersion === sceneVersion) return
+  r.effectWarmUpScan = { pageId, sceneVersion }
   if (!pageHasHeavyEffects(graph, pageId)) return
   // Without the surface, or if making it or a draw fails, the page is not tried again, so a
   // failure is not retried every idle frame; another page that needs warming tries again, and

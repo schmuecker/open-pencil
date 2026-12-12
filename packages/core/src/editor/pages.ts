@@ -71,7 +71,9 @@ export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
   const sets = new Set<string>()
   const pending = [pageId]
   const visit = (id: string): void => {
-    for (const node of graph.getChildren(id)) {
+    for (const childId of graph.getNode(id)?.childIds ?? []) {
+      const node = graph.getNode(childId)
+      if (!node) continue
       if (node.type === 'INSTANCE') {
         const component = instanceMainComponent(graph, node)
         const set = component?.parentId ? graph.getNode(component.parentId) : undefined
