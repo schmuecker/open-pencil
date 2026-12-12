@@ -110,11 +110,8 @@ export function collectFontRequirements(nodes: readonly SceneNode[]): GraphFontR
   }
 }
 
-/** What the text of `nodeIds` and the layers inside them needs. */
-export function collectGraphFontRequirements(
-  graph: SceneGraph,
-  nodeIds: readonly string[]
-): GraphFontRequirements {
+/** `nodeIds` and the layers inside them, each before the layers it holds. */
+export function collectGraphNodes(graph: SceneGraph, nodeIds: readonly string[]): SceneNode[] {
   const nodes: SceneNode[] = []
   const collect = (nodeId: string) => {
     const node = graph.getNode(nodeId)
@@ -123,5 +120,13 @@ export function collectGraphFontRequirements(
     for (const childId of node.childIds) collect(childId)
   }
   for (const nodeId of nodeIds) collect(nodeId)
-  return collectFontRequirements(nodes)
+  return nodes
+}
+
+/** What the text of `nodeIds` and the layers inside them needs. */
+export function collectGraphFontRequirements(
+  graph: SceneGraph,
+  nodeIds: readonly string[]
+): GraphFontRequirements {
+  return collectFontRequirements(collectGraphNodes(graph, nodeIds))
 }

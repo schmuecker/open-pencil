@@ -16,7 +16,7 @@ import { fontGlyphCoverageSync } from '#core/text/font/glyphs'
 import { fontManager } from '#core/text/font/manager'
 import {
   collectFontRequirements,
-  collectGraphFontRequirements,
+  collectGraphNodes,
   collectNodeFontFaceRefs,
   collectNodeFontFaces
 } from '#core/text/requirements/collect'
@@ -185,7 +185,7 @@ export async function prepareGraphFonts(
   nodeIds: readonly string[],
   options: PrepareGraphFontsOptions = {}
 ): Promise<PreparedGraphFonts> {
-  const { nodes } = collectGraphFontRequirements(graph, nodeIds)
+  const nodes = collectGraphNodes(graph, nodeIds)
   if (options.hide) fontManager.blockNodesUntilFontsResolve(graph, nodeIds)
   try {
     const changed = await prepareTextFonts(nodes, options)
