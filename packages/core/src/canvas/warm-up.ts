@@ -115,10 +115,10 @@ export function warmUpEffectPrograms(
   if (r.effectProgramsWarm || r.tiledSceneBackgroundPending) return
   const pageId = r.pageId
   if (!pageId || navigating(r.navigationPhase) || r.effectWarmUpFailedPage === pageId) return
-  // A page found without such effects is scanned again only once the document changes.
-  const scan = r.effectWarmUpScan
-  if (scan?.pageId === pageId && scan.sceneVersion === sceneVersion) return
-  r.effectWarmUpScan = { pageId, sceneVersion }
+  // A page found without such effects is scanned again only once the document changes, so
+  // switching between pages does not walk each again.
+  if (r.effectWarmUpScans.get(pageId) === sceneVersion) return
+  r.effectWarmUpScans.set(pageId, sceneVersion)
   if (!pageHasHeavyEffects(graph, pageId)) return
   // Without the surface, or if making it or a draw fails, the page is not tried again, so a
   // failure is not retried every idle frame; another page that needs warming tries again, and

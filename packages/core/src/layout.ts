@@ -248,6 +248,8 @@ export function computeSubtreeLayouts(
  * unless it is an elbow's that runs through a layer it now goes around, as FigJam would not.
  */
 export function routeShownConnectors(graph: SceneGraph, rootId: string): void {
+  // Most pages hold no connector; the walk below would visit every layer to find none.
+  if (![...graph.connectorIds].some((id) => graph.isDescendant(id, rootId))) return
   for (const { node } of graph.flattenTree(rootId)) {
     if (node.type !== 'CONNECTOR') continue
     const line = connectorSublayers(graph, node)?.line

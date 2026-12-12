@@ -195,12 +195,15 @@ export function createShaderFrames(
   /** The shaders on `pageId` whose frames are missing or out of date. */
   function staleOnPage(pageId: string): { id: string; shown: ShownShader }[] {
     const graph = ctx.graph
-    return [...graph.getAllNodes()].flatMap((node) => {
-      if (readShaderPaints(node).length === 0 || !graph.isDescendant(node.id, pageId)) return []
-      return shownShaders(node)
-        .filter((shown) => !isCurrent(shown, node))
-        .map((shown) => ({ id: node.id, shown }))
-    })
+    const stale: { id: string; shown: ShownShader }[] = []
+    for (const node of graph.getAllNodes()) {
+      // A shader is kept in plugin data, which almost no layer has.
+      if (node.pluginData.length === 0 || readShaderPaints(node).length === 0) continue
+      if (!graph.isDescendant(node.id, pageId)) continue
+      for (const shown of shownShaders(node))
+        if (!isCurrent(shown, node)) stale.push({ id: node.id, shown })
+    }
+    return stale
   }
 
   /**

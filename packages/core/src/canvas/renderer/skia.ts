@@ -238,10 +238,10 @@ export class SkiaRenderer {
   recordingPictures = 0
   readonly backdropFreeLayers: boolean[] = []
   /**
-   * The page and document version last found without effects worth warming up, so a page is
-   * scanned again only once the document changes.
+   * Each page found without effects worth warming up, with the document version it was scanned
+   * at, so a page is scanned again only once the document changes.
    */
-  effectWarmUpScan: { pageId: string; sceneVersion: number } | null = null
+  readonly effectWarmUpScans = new Map<string, number>()
   /** The page whose warm-up failed, which is not retried; another page may still warm up. */
   effectWarmUpFailedPage: string | null = null
   tiledSceneCovered = false
