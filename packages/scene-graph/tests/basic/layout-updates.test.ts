@@ -45,6 +45,21 @@ describe('updates made by layout', () => {
     expect(graph.getNode(id)?.x).toBe(8)
   })
 
+  test('keep each field apart from a value that spells another field', () => {
+    // Layout keeps a layer's earlier values beside the fields' names.
+    const graph = new SceneGraph()
+    const id = rect(graph, 'height', 0, 0)
+    const updates = recordUpdates(graph)
+
+    graph.withLayoutMutations(() => {
+      graph.updateNode(id, { name: 'width', height: 36 })
+      graph.updateNode(id, { width: 50, height: 36 })
+      graph.updateNode(id, { name: 'height' })
+    })
+
+    expect(updates).toEqual([{ id, changes: { height: 36, width: 50 }, duringLayout: true }])
+  })
+
   test('still publish a value written as it already was', () => {
     // A preview shows its layout in place, then commits by writing those values again.
     const graph = new SceneGraph()

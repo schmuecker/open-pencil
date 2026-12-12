@@ -629,10 +629,13 @@ export class SceneGraph {
     const writes = this.layoutWrites
     this.layoutWrites = null
     if (!writes) return
-    for (const [node, changes, edited] of writes.updates((nodeId) => this.nodes.get(nodeId))) {
-      markSourceFieldsEdited(node, edited)
-      this.emitter.emit('node:updated', node.id, changes)
-    }
+    writes.forEachUpdate(
+      (nodeId) => this.nodes.get(nodeId),
+      (node, changes, edited) => {
+        markSourceFieldsEdited(node, edited)
+        this.emitter.emit('node:updated', node.id, changes)
+      }
+    )
   }
   get isApplyingLayout(): boolean {
     return this.scopeDepths.layout > 0
