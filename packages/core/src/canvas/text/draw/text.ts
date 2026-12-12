@@ -12,6 +12,7 @@ import { shownText } from '#core/text/case'
 import { mayHoldEmoji } from '#core/text/emoji'
 
 import { drawTextLayout } from './decorations'
+import { drawGreekedText, greeksText } from './greek'
 import { drawLaidOutText, drawOwnPaints, drawsOwnPaintsApart } from './ranges'
 
 export function hasOverflowPathTextPaint(node: SceneNode): boolean {
@@ -92,6 +93,7 @@ export function drawTextOwnPaints(
   graph: SceneGraph
 ): void {
   if (!drawsOwnPaintsApart(node) || !node.fills.some((fill) => fill.visible)) return
+  if (greeksText(r, node)) return
   if ((drawsSaved(r, node) && drawsSavedText(node)) || !laysOutText(r, node)) return
   canvas.save()
   drawOwnPaints(r, canvas, node, graph)
@@ -103,6 +105,7 @@ export function drawTextOwnPaints(
  * over the blank squares the editor's layout gives them.
  */
 export function drawTextEmoji(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
+  if (greeksText(r, node)) return
   const saved = drawsSaved(r, node) && drawsSavedText(node)
   if (!saved && !drawsLaidOutText(r, node)) return
   canvas.save()
@@ -156,6 +159,10 @@ function drawSavedText(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: 
 export function renderText(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: Fill): void {
   const text = node.text
   if (!text) return
+  if (greeksText(r, node)) {
+    drawGreekedText(r, canvas, node)
+    return
+  }
 
   canvas.save()
 

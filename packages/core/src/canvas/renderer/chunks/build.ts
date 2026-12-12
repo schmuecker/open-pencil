@@ -16,6 +16,8 @@ import {
 import { shadowIncludesChildren } from '#core/canvas/shadows/silhouette'
 import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
+import { estimateCount } from './estimate'
+
 export type RenderChunkKind = 'self' | 'subtree'
 
 export interface RenderChunkContext {
@@ -51,6 +53,11 @@ export interface RenderChunk {
    * units, so a tile it draws into renders that much around itself; 0 for most chunks.
    */
   backdropReach: number
+  /**
+   * Whether the bounds took a text by `estimatedTextInk` rather than its ink: the picture cache
+   * checks them once the chunk is drawn and its texts are set.
+   */
+  estimated?: boolean
 }
 
 export interface RenderChunkBuildStats {
@@ -254,7 +261,9 @@ export function buildChunks(
     const descendantCount = counts.get(nodeId) ?? 1
     const split = shouldSplit(graph, node, descendantCount)
     const kind: RenderChunkKind = split ? 'self' : 'subtree'
+    const estimatesBefore = estimateCount()
     const bounds = indexableChunkBounds(graph, node, kind)
+    const estimated = estimateCount() > estimatesBefore
     if (bounds) {
       const nodeCount = split ? 1 : descendantCount
       chunks.push({
@@ -269,7 +278,8 @@ export function buildChunks(
         ...bounds,
         nodeCount,
         estimatedCost: estimateCost(nodeCount, node),
-        backdropReach: backdropReach(graph, node, !split)
+        backdropReach: backdropReach(graph, node, !split),
+        estimated
       })
     }
     if (!split) continue

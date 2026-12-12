@@ -127,7 +127,11 @@ export class TilePageContent {
 
   /** Whether changes recorded since the last frame still await it. */
   hasPendingWork(): boolean {
-    return this.pendingInvalidations.length > 0 || this.pendingStructure.length > 0
+    return (
+      this.pendingInvalidations.length > 0 ||
+      this.pendingStructure.length > 0 ||
+      this.pictureCache.hasOutgrown()
+    )
   }
 
   /**
@@ -145,6 +149,11 @@ export class TilePageContent {
     // invalidateStructure(), so a new content generation on its own is a redraw request (every
     // requestRender() bumps it) and the rendered tiles stay valid. Invalidations also arrive
     // without a new generation, as when an image preview decodes.
+    // A chunk whose texts, once drawn, outgrew the bounds estimated for them builds its subtree
+    // again from their ink.
+    for (const { nodeId } of this.pictureCache.takeOutgrown()) {
+      this.invalidateStructure(nodeId, graph.getNode(nodeId)?.parentId)
+    }
     if (this.chunkIndex && this.page === pageId && this.pendingStructure.length > 0) {
       this.applyPendingStructure(graph, contentGeneration, resets.tooManyStructureChanges)
     }

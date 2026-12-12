@@ -265,6 +265,10 @@ export class SkiaRenderer {
    * come from rather than from its saved glyphs, which another font build may have shaped.
    */
   editingTextId: string | null = null
+  /** Whether a chunk picture is recording: small text draws greeked, and nothing is culled. */
+  recordingChunk = false
+  /** Whether the chunk picture recording greeked a text, whose ink is then still unmeasured. */
+  textGreeked = false
   /** What an empty connector label shows while it is typed into; null draws nothing. */
   connectorLabelPlaceholder: string | null = null
   /** The marked layers staged in world space, placed anew each frame. */

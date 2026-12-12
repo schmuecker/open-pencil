@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+
 import { test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { seedLargeDocument } from '#tests/helpers/large-document'
@@ -20,6 +22,14 @@ test('a page never shown before draws its first frame fast', async ({ page }, te
   await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
   await canvas.waitForRender()
 
+  // OPENPENCIL_PERF_PROFILE names the file the visit's CPU profile is written to.
+  const profiling = process.env.OPENPENCIL_PERF_PROFILE
+  const cdp = profiling ? await page.context().newCDPSession(page) : null
+  if (cdp) {
+    await cdp.send('Profiler.enable')
+    await cdp.send('Profiler.setSamplingInterval', { interval: 500 })
+    await cdp.send('Profiler.start')
+  }
   const timings = await page.evaluate(async (pageId) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -31,7 +41,12 @@ test('a page never shown before draws its first frame fast', async ({ page }, te
       !renderer.tiledSceneBackgroundPending &&
       !renderer.tiledScene.hasPendingWork()
     const start = performance.now()
-    await store.switchPage(pageId)
+    const phases: string[] = []
+    await store.switchPage(pageId, {
+      onProgress: ({ phase }: { phase: string }) =>
+        phases.push(`${phase}@${Math.round(performance.now() - start)}`)
+    })
+    phases.push(`switched@${Math.round(performance.now() - start)}`)
     let firstFrameMs = 0
     let longestFrameMs = 0
     let last = start
@@ -44,9 +59,14 @@ test('a page never shown before draws its first frame fast', async ({ page }, te
     return {
       firstFrameMs: Math.round(firstFrameMs),
       settledMs: Math.round(performance.now() - start),
-      longestFrameMs: Math.round(longestFrameMs)
+      longestFrameMs: Math.round(longestFrameMs),
+      phases
     }
   }, coldId)
+  if (cdp && profiling) {
+    const { profile } = await cdp.send('Profiler.stop')
+    writeFileSync(profiling, JSON.stringify(profile))
+  }
   console.log(`cold page, ${NODE_COUNT} layers: ${JSON.stringify(timings)}`)
   await testInfo.attach(`cold-page-${NODE_COUNT}.json`, {
     body: JSON.stringify({ nodes: NODE_COUNT, ...timings }, null, 2),

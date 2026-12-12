@@ -16,6 +16,7 @@ import {
   type RenderChunk,
   type RenderChunkBuildStats
 } from './build'
+import { withEstimatedTextInk } from './estimate'
 import { type ChunkSearch, createChunkSearchCache } from './searches'
 
 export { changeStaysWithinLayer, nodeRequiresAtomicChunk, subtreeBounds } from './build'
@@ -66,8 +67,10 @@ export class RenderChunkIndex {
     }
 
     const { counts, visited } = countDescendants(graph, page.childIds)
-    const chunks = page.childIds.flatMap((topId, topIndex) =>
-      buildChunks(graph, topId, topId, topIndex, counts)
+    // A page shown for the first time takes its texts by estimate, so its first frame sets only
+    // the texts it draws; a later rebuild of one subtree sets them for their ink.
+    const chunks = withEstimatedTextInk(() =>
+      page.childIds.flatMap((topId, topIndex) => buildChunks(graph, topId, topId, topIndex, counts))
     )
     index.bulkLoad(chunks, graph)
     return {

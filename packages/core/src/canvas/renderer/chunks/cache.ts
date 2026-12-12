@@ -9,8 +9,10 @@ import {
   samplingSlotsFor
 } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { recordingChunk } from '#core/canvas/text/draw/greek'
 
-import { MAX_CHUNK_NODES, subtreeBounds } from './build'
+import { indexableChunkBounds, MAX_CHUNK_NODES, subtreeBounds } from './build'
+import { withEstimatedTextInk } from './estimate'
 import type { RenderChunk } from './index'
 import { recordRenderChunk } from './record'
 
@@ -41,6 +43,15 @@ function layerBounds(graph: SceneGraph, rootId: string): Map<string, VisualBound
   return layers
 }
 
+function containsBounds(outer: VisualBounds, inner: VisualBounds): boolean {
+  return (
+    inner.minX >= outer.minX &&
+    inner.minY >= outer.minY &&
+    inner.maxX <= outer.maxX &&
+    inner.maxY <= outer.maxY
+  )
+}
+
 export class RenderChunkPictureCache {
   private readonly entries = new Map<string, SamplingSlots<CachedChunkPicture>>()
   /**
@@ -49,6 +60,11 @@ export class RenderChunkPictureCache {
    * picture keeps its layers until the chunk is recorded again, as its tiles still show them.
    */
   private readonly drawnLayers = new Map<string, Map<string, VisualBounds>>()
+  /**
+   * Chunks whose texts, set to draw them, reach past the bounds estimated for them; the page's
+   * content takes them at the next frame and builds their subtrees again (`takeOutgrown`).
+   */
+  private outgrown: RenderChunk[] = []
 
   /**
    * A picture holds for the renderer's fonts, and, when it drew image previews, for a detail no
@@ -84,16 +100,23 @@ export class RenderChunkPictureCache {
       this.dropStale(chunk.id, cached)
     }
     renderer.images.previewsDrawn = false
-    const { value: recorded, detail } = recordSamplingDetail(renderer, () =>
-      recordRenderChunk(renderer, graph, chunk)
+    const {
+      value: { value: recorded, greeked },
+      detail
+    } = recordSamplingDetail(renderer, () =>
+      recordingChunk(renderer, () => recordRenderChunk(renderer, graph, chunk))
     )
     // A chunk is split past this many layers unless it draws as one, as under opacity or a mask;
     // recording every layer of a larger one would cost more than redrawing it whole.
     if (chunk.kind === 'subtree' && chunk.nodeCount <= MAX_CHUNK_NODES) {
-      this.drawnLayers.set(chunk.id, layerBounds(graph, chunk.nodeId))
+      // Greeked text draws inside its box, which its estimated ink holds: its glyphs stay unset.
+      const layers = () => layerBounds(graph, chunk.nodeId)
+      this.drawnLayers.set(chunk.id, greeked ? withEstimatedTextInk(layers) : layers())
     } else {
       this.drawnLayers.delete(chunk.id)
     }
+    // A picture that greeked a text leaves the check to a finer one, which sets its glyphs.
+    if (chunk.estimated && !greeked) this.checkEstimate(graph, chunk)
     samplingSlotsFor(this.entries, chunk.id).put({
       picture: recorded.picture,
       fontGeneration: renderer.fontGeneration,
@@ -101,6 +124,27 @@ export class RenderChunkPictureCache {
       samplingDetail: detail
     })
     return recorded.picture
+  }
+
+  /** Whether the chunk's ink, its texts set now that it is drawn, stays inside its bounds. */
+  private checkEstimate(graph: SceneGraph, chunk: RenderChunk): void {
+    chunk.estimated = false
+    const node = graph.getNode(chunk.nodeId)
+    const ink = node ? indexableChunkBounds(graph, node, chunk.kind) : null
+    if (!ink || containsBounds(chunk, ink)) return
+    this.outgrown.push(chunk)
+  }
+
+  /** Whether a chunk drawn since `takeOutgrown` last ran outgrew its estimated bounds. */
+  hasOutgrown(): boolean {
+    return this.outgrown.length > 0
+  }
+
+  /** The chunks drawn since the last call whose ink outgrew their estimated bounds. */
+  takeOutgrown(): RenderChunk[] {
+    const outgrown = this.outgrown
+    this.outgrown = []
+    return outgrown
   }
 
   /** Whether `chunk`'s picture is recorded for the renderer's current fonts and detail. */
@@ -130,6 +174,7 @@ export class RenderChunkPictureCache {
   }
 
   clear(): void {
+    this.outgrown = []
     for (const slots of this.entries.values()) {
       slots.release()
     }

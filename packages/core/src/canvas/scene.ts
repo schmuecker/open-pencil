@@ -141,7 +141,9 @@ function isCulled(
   frame: Mat3 | null,
   preview?: RenderOverlays['rotationPreview']
 ): boolean {
-  if (hasOverflowPathTextPaint(node)) return false
+  // A chunk's picture is culled to its bounds, which hold all of its at most 32 layers, so
+  // measuring each would only set its texts' glyphs, which greeked text spares.
+  if (r.recordingChunk || hasOverflowPathTextPaint(node)) return false
   const own = r.renderedBounds.ownAxes(graph, node, preview)
   const bounds =
     frame || hasNodeTransform(projectedNode(node, preview))

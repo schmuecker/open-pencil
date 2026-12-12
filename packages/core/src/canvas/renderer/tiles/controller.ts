@@ -303,7 +303,7 @@ export class TiledSceneController {
     )
     return {
       covered,
-      pending: visiblePending || !covered,
+      pending: visiblePending || !covered || this.pictureCache.hasOutgrown(),
       backgroundPending:
         !this.navigationActive && (this.scheduler.pending() > 0 || this.backgroundWaiting),
       metrics,
