@@ -30,6 +30,15 @@ test('a page never shown before draws its first frame fast', async ({ page }, te
     await cdp.send('Profiler.setSamplingInterval', { interval: 500 })
     await cdp.send('Profiler.start')
   }
+  // OPENPENCIL_PERF_TRACE names the file the visit's Chrome trace is written to.
+  const tracing = process.env.OPENPENCIL_PERF_TRACE
+  const browser = page.context().browser()
+  if (tracing && browser) {
+    await browser.startTracing(page, {
+      path: tracing,
+      categories: ['toplevel', 'devtools.timeline', 'v8', 'v8.execute', 'blink', 'gpu', 'cc']
+    })
+  }
   const timings = await page.evaluate(async (pageId) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -63,6 +72,7 @@ test('a page never shown before draws its first frame fast', async ({ page }, te
       phases
     }
   }, coldId)
+  if (tracing && browser) await browser.stopTracing()
   if (cdp && profiling) {
     const { profile } = await cdp.send('Profiler.stop')
     writeFileSync(profiling, JSON.stringify(profile))

@@ -91,7 +91,15 @@ export default defineConfig({
       ...appDefaults,
       // Benchmarks measure time, so they run alone (`bun run test:perf`), not in the suite.
       name: 'openpencil-perf',
-      testDir: './tests/e2e/perf'
+      testDir: './tests/e2e/perf',
+      // OPENPENCIL_PERF_GPU draws on the machine's GPU: SwiftShader emulates one on the CPU, and
+      // the software compositor waits on each frame it reads back, so drawing dominates there.
+      use: process.env.OPENPENCIL_PERF_GPU
+        ? {
+            ...appDefaults.use,
+            launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }
+          }
+        : appDefaults.use
     },
     {
       ...appDefaults,
