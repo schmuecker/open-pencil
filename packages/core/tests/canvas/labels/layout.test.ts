@@ -51,6 +51,8 @@ test('layout bounds include clipped text, padding and the entire component icon'
   expect(component.bounds.width).toBe(80)
   expect(component.bounds.y + component.bounds.height).toBeGreaterThanOrEqual(icon.y + icon.height)
   expect(labelLayout('component', 10)).toBeNull()
+  expect(labelLayout('frame', 10)).toBeNull()
+  expect(labelLayout('frame', 11)).not.toBeNull()
 })
 
 for (const flipX of [false, true]) {

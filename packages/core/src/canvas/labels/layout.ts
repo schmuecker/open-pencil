@@ -111,7 +111,9 @@ export function labelLayout(
   const fontSize = component ? COMPONENT_LABEL_FONT_SIZE : LABEL_FONT_SIZE
   const textX = component ? COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP : 0
   const maxTextWidth = screenWidth - textX
-  if (maxTextWidth <= 0) return null
+  // A name with room for less than one character shows nothing readable, so it is not drawn.
+  // A fitted page of thousands of frames would otherwise lay out thousands of names.
+  if (maxTextWidth < fontSize) return null
   const outsideY = component ? -COMPONENT_LABEL_GAP - fontSize : -LABEL_OFFSET_Y - fontSize
   const textY = component && inside ? COMPONENT_LABEL_GAP : outsideY
   const icon = component
