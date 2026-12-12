@@ -11,14 +11,15 @@ export type LargeDocumentProfile = {
 export async function seedLargeDocument(
   page: Page,
   nodeCount: number,
-  { effects = false }: { effects?: boolean } = {}
+  { effects = false, pageId: target }: { effects?: boolean; pageId?: string } = {}
 ): Promise<LargeDocumentProfile> {
   return page.evaluate(
-    ({ count, effects }) => {
+    ({ count, effects, target }) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')
       const graph = store.graph
-      const pageId = store.state.currentPageId
+      // Another page than the one shown is filled without being visited.
+      const pageId = target ?? store.state.currentPageId
       const leafIds: string[] = []
       const cards = Math.ceil(count / 10)
       const columns = Math.ceil(Math.sqrt(cards))
@@ -110,6 +111,6 @@ export async function seedLargeDocument(
         worldHeight: rows * (cardHeight + gap)
       }
     },
-    { count: nodeCount, effects }
+    { count: nodeCount, effects, target }
   )
 }
