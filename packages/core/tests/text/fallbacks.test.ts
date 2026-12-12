@@ -80,4 +80,14 @@ describe('fallback scripts', () => {
       'cjk-sc'
     ])
   })
+
+  test('read plain text as written, a cased text as shown, and the characters layout adds', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const plain = graph.createNode('TEXT', page, { text: 'ab', textTruncation: 'ENDING' })
+    const cased = graph.createNode('TEXT', page, { text: 'cd', textCase: 'UPPER' })
+    const { characters, scripts } = collectGraphFontRequirements(graph, [plain.id, cased.id])
+    expect([...characters].toSorted()).toEqual(['C', 'D', 'a', 'b', '…'])
+    expect(scripts).toEqual([])
+  })
 })

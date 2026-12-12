@@ -71,12 +71,31 @@ function addedCharacters(node: SceneNode): string {
   return markers.join('') + (node.textTruncation === 'ENDING' ? ELLIPSIS : '')
 }
 
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/
+
+/**
+ * Whether a text shows its own characters, all printable ASCII: no case changes them and none
+ * needs a fallback script. Most labels are such text, and a page can hold tens of thousands.
+ */
+function shownAsPrintableAscii(node: SceneNode): boolean {
+  return (
+    node.textCase === 'ORIGINAL' &&
+    node.styleRuns.every((run) => run.style.textCase === undefined) &&
+    PRINTABLE_ASCII.test(node.text)
+  )
+}
+
 /** What the text of `nodes` needs to measure and draw: its characters and the scripts among them. */
 export function collectFontRequirements(nodes: readonly SceneNode[]): GraphFontRequirements {
   const characters = new Set<string>()
   const scripts = new Set<FontFallbackScript>()
   for (const node of nodes) {
     if (node.type !== 'TEXT') continue
+    if (shownAsPrintableAscii(node)) {
+      for (const character of node.text) characters.add(character)
+      for (const character of addedCharacters(node)) characters.add(character)
+      continue
+    }
     for (const { character, sourceIndex } of shownCharacters(node)) {
       characters.add(character)
       const script = fontFallbackScriptForCharacter(character, textLanguageAt(node, sourceIndex))
