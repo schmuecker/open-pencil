@@ -270,6 +270,9 @@ function propagateIntrinsicSizes(
 
 export function applyEffectiveGeneratedTextLayout(graph: SceneGraph, rootId: string): boolean {
   const nodes = collectPostorder(graph, rootId)
+  // Only instance text from a .fig file is shaped here; most pages hold none, so stop before
+  // copying every layer's size.
+  if (!getTextMeasurer() || !nodes.some((node) => canShapeGeneratedText(graph, node))) return false
   const originalSizes = new Map(
     nodes.map((node) => [node.id, { width: node.width, height: node.height }])
   )

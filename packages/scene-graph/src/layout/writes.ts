@@ -17,9 +17,9 @@ const PLACE_FIELDS: ReadonlySet<keyof SceneNode> = new Set(['x', 'y'])
 
 interface LayerWrites {
   before: Partial<SceneNode>
-  changed: Set<keyof SceneNode>
+  changed: Set<keyof SceneNode> | null
   /** Geometry an edit's layout wrote, rather than layout of what the document already holds. */
-  edited: Set<keyof SceneNode>
+  edited: Set<keyof SceneNode> | null
 }
 
 /**
@@ -39,13 +39,14 @@ export class LayoutWrites {
   record(node: SceneNode, changes: Partial<SceneNode>, edit: boolean): void {
     let layer = this.layers.get(node.id)
     if (!layer) {
-      layer = { before: {}, changed: new Set(), edited: new Set() }
+      layer = { before: {}, changed: null, edited: null }
       this.layers.set(node.id, layer)
     }
+    // Layout records every layer of a page it lays out, so this copies no objects per field.
     for (const key of Object.keys(changes) as (keyof SceneNode)[]) {
-      if (!Object.hasOwn(layer.before, key)) Object.assign(layer.before, { [key]: node[key] })
-      if (!Object.is(node[key], changes[key])) layer.changed.add(key)
-      if (edit && EDITED_GEOMETRY_FIELDS.has(key)) layer.edited.add(key)
+      if (!Object.hasOwn(layer.before, key)) Reflect.set(layer.before, key, node[key])
+      if (!Object.is(node[key], changes[key])) (layer.changed ??= new Set()).add(key)
+      if (edit && EDITED_GEOMETRY_FIELDS.has(key)) (layer.edited ??= new Set()).add(key)
     }
     this.countChangedInputs(node, changes)
   }
@@ -70,12 +71,15 @@ export class LayoutWrites {
       const node = getNode(id)
       if (!node) continue
       const changes: Partial<SceneNode> = {}
+      const editedKeys: (keyof SceneNode)[] = []
+      let any = false
       for (const key of Object.keys(before) as (keyof SceneNode)[]) {
-        if (changed.has(key) && Object.is(node[key], before[key])) continue
-        Object.assign(changes, { [key]: node[key] })
+        if (changed?.has(key) && Object.is(node[key], before[key])) continue
+        Reflect.set(changes, key, node[key])
+        any = true
+        if (edited?.has(key)) editedKeys.push(key)
       }
-      const keys = Object.keys(changes) as (keyof SceneNode)[]
-      if (keys.length > 0) yield [node, changes, keys.filter((key) => edited.has(key))]
+      if (any) yield [node, changes, editedKeys]
     }
   }
 }
