@@ -16,9 +16,14 @@ import {
   createPopulationWorkerClient,
   releaseFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
-import { applyFigGraphEdits, trackFigGraphEdits } from '#core/kiwi/fig/population/edits'
+import {
+  applyFigGraphEdits,
+  type FigGraphEdits,
+  trackFigGraphEdits
+} from '#core/kiwi/fig/population/edits'
 import { registerReaderRecovery } from '#core/kiwi/fig/session/document-state'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
+import { computeAllLayouts } from '#core/layout'
 
 const copyOf = (graph: SceneGraph) => deserializeSceneGraph(serializeSceneGraph(graph))
 const layers = (graph: SceneGraph) =>
@@ -128,6 +133,50 @@ test('layout a page gets as it loads stays out of the edits', () => {
     graph.updateNode(frame.id, { width: 400 })
     tracker.flush()
     expect(sent).toEqual([[frame.id]])
+  } finally {
+    tracker.stop()
+  }
+})
+
+test('a copy that takes layout sends only the fields layout changed, and stays equal', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const card = graph.createNode('FRAME', page.id, {
+    width: 200,
+    height: 200,
+    layoutMode: 'VERTICAL',
+    itemSpacing: 8,
+    paddingTop: 12,
+    paddingLeft: 12
+  })
+  const items = [0, 1, 2].map(() =>
+    graph.createNode('RECTANGLE', card.id, { width: 40, height: 20 })
+  )
+  const copy = copyOf(graph)
+  const batches: FigGraphEdits[] = []
+  const tracker = trackFigGraphEdits(
+    graph,
+    (edits) => {
+      batches.push(edits)
+      applyFigGraphEdits(copy, structuredClone(edits))
+    },
+    { derivedLayout: true }
+  )
+  try {
+    graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
+    tracker.flush()
+    expect(items.map(({ id }) => graph.getNode(id)?.y)).toEqual([12, 40, 68])
+    expect(batches.flatMap(({ nodes }) => nodes)).toEqual([])
+    expect(batches.flatMap(({ layout }) => layout.map(([id]) => id))).toContain(items[1].id)
+    expect(layers(copy)).toEqual(layers(graph))
+
+    // A layer an edit touches as well goes whole.
+    batches.length = 0
+    graph.updateNode(items[0].id, { name: 'Edited', height: 30 })
+    graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
+    tracker.flush()
+    expect(batches.flatMap(({ nodes }) => nodes.map(({ id }) => id))).toContain(items[0].id)
+    expect(layers(copy)).toEqual(layers(graph))
   } finally {
     tracker.stop()
   }

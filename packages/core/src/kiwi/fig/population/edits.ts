@@ -12,6 +12,12 @@ export interface FigGraphEdits {
   revision: number
   /** Whole copies of the layers added or changed, with their ancestors below the page. */
   nodes: SceneNode[]
+  /**
+   * The fields derived layout changed on layers no other edit touched since the last batch:
+   * laying out a page reaches every layer of it, and whole copies of them all would hold the
+   * main thread for as long as layout did.
+   */
+  layout: Array<[string, Partial<SceneNode>]>
   /** Layers the main thread no longer has. */
   removed: string[]
   /** A variable or collection the main thread no longer has is null. */
@@ -80,6 +86,8 @@ export function trackFigGraphEdits(
   const pendingNodes = new Set<string>()
   const pendingVariables = new Set<string>()
   const pendingCollections = new Set<string>()
+  // Layers derived layout changed, with the fields it changed; an edit to one sends it whole.
+  const pendingLayout = new Map<string, Set<string>>()
   const sent: Array<{ revision: number; ids: Set<string> }> = []
   const skip = () => ignored > 0 || (!derivedLayout && graph.isApplyingDerivedLayout)
 
@@ -95,12 +103,15 @@ export function trackFigGraphEdits(
     const settingsChanged = !isEqual(settings, nextSettings)
     if (
       pendingNodes.size === 0 &&
+      pendingLayout.size === 0 &&
       pendingVariables.size === 0 &&
       pendingCollections.size === 0 &&
       !settingsChanged
     ) {
       return
     }
+    // A layer whose layout announced no fields, as when events were held past it, goes whole.
+    for (const [id, keys] of pendingLayout) if (keys.size === 0) pendingNodes.add(id)
     const ids = withAncestorsBelowPage(graph, pendingNodes)
     const nodes: SceneNode[] = []
     const removed: string[] = []
@@ -109,24 +120,36 @@ export function trackFigGraphEdits(
       if (node) nodes.push(node)
       else removed.push(id)
     }
+    const layout: Array<[string, Partial<SceneNode>]> = []
+    for (const [id, keys] of pendingLayout) {
+      const node = graph.getNode(id)
+      if (!node || ids.has(id)) continue
+      const changes: Record<string, unknown> = {}
+      for (const key of keys) changes[key] = node[key as keyof SceneNode]
+      layout.push([id, changes])
+      ids.add(id)
+    }
     // A parent is added before the layers in it.
     const depths = new Map(nodes.map((node) => [node.id, depthOf(graph, node)]))
     nodes.sort((a, b) => (depths.get(a.id) ?? 0) - (depths.get(b.id) ?? 0))
     revision++
-    post({
+    const batch: FigGraphEdits = {
       revision,
       nodes,
+      layout,
       removed,
       variables: [...pendingVariables].map((id) => [id, graph.variables.get(id) ?? null]),
       collections: [...pendingCollections].map((id) => [
         id,
         graph.variableCollections.get(id) ?? null
-      ]),
-      ...(settingsChanged ? { settings: nextSettings } : {})
-    })
+      ])
+    }
+    if (settingsChanged) batch.settings = nextSettings
+    post(batch)
     settings = nextSettings
     sent.push({ revision, ids })
     pendingNodes.clear()
+    pendingLayout.clear()
     pendingVariables.clear()
     pendingCollections.clear()
   }
@@ -136,8 +159,24 @@ export function trackFigGraphEdits(
     pendingNodes.add(id)
     schedule()
   }
-  const stop = graph.observeNodeChanges({
-    before: (node) => touch(node.id),
+  // A layer derived layout is about to change is noted, and the update it then announces names
+  // the fields it changed.
+  const laysOut = (id: string) => {
+    if (ignored > 0) return
+    if (!pendingLayout.has(id)) pendingLayout.set(id, new Set())
+    schedule()
+  }
+  const stopLayout = graph.onNodeEvents({
+    updated: (id, changes) => {
+      const keys = pendingLayout.get(id)
+      if (keys) for (const key of Object.keys(changes)) keys.add(key)
+    }
+  })
+  const stopChanges = graph.observeNodeChanges({
+    before: (node) => {
+      if (derivedLayout && graph.isApplyingDerivedLayout) laysOut(node.id)
+      else touch(node.id)
+    },
     created: (node) => touch(node.id),
     beforeRecord: (kind, id) => {
       if (skip()) return
@@ -176,7 +215,10 @@ export function trackFigGraphEdits(
       for (const id of ids) pendingNodes.add(id)
       if (pendingNodes.size > 0) schedule()
     },
-    stop
+    stop() {
+      stopLayout()
+      stopChanges()
+    }
   }
 }
 
@@ -198,6 +240,9 @@ export function applyFigGraphEdits(graph: SceneGraph, edits: FigGraphEdits): voi
     }
     // A layer moved out of a removed one is already where the main thread has it; every removed
     // layer drops such links before any is removed, since removing one removes what it holds.
+    for (const [id, changes] of edits.layout) {
+      if (graph.getNode(id)) graph.restoreNodeProperties(id, changes, [])
+    }
     for (const id of edits.removed) {
       const node = graph.getNode(id)
       if (!node) continue
