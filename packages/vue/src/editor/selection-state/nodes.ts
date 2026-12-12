@@ -1,5 +1,5 @@
 import { tryOnScopeDispose, watchImmediate } from '@vueuse/core'
-import { computed, shallowReactive, shallowRef } from 'vue'
+import { computed, shallowReactive, shallowRef, toRaw } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
@@ -35,8 +35,11 @@ export function createSelectedNodeState(
   const refresh = () => {
     revision.value++
   }
+  // Layout announces every layer it moves, so this check reads the selection past Vue's proxies.
+  const state = toRaw(editor.state)
+  const isSelected = (id: string) => toRaw(state.selectedIds).has(id)
   const refreshSelected = (id: string) => {
-    if (editor.state.selectedIds.has(id)) refresh()
+    if (isSelected(id)) refresh()
   }
   const nodes = computed<SceneNode[]>((previous) => {
     if (active?.value === false && previous) return previous
@@ -49,7 +52,7 @@ export function createSelectedNodeState(
   const node = computed(() => (nodes.value.length === 1 ? nodes.value[0] : null))
 
   function updatePreview(id: string, changes: Partial<SceneNode>) {
-    if (!editor.state.selectedIds.has(id)) return
+    if (!isSelected(id)) return
     const selected = byId.value.get(id)
     if (selected) Object.assign(selected, structuredClone(changes))
   }
